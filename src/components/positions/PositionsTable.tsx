@@ -1,26 +1,31 @@
 // Таблица позиций: своя прокрутка (липкие шапка, итог и первые столбцы), сортировка по заголовкам, выбор строк
 // (Shift — диапазон), клавиатура по строкам, «Показать ещё» для больших заказов.
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent, type ReactElement, type ReactNode, type UIEvent } from 'react';
+import { ListFilter, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { CatDot, type CatKey } from '@/components/common/CostBar.tsx';
 import { ArrowDown, ArrowUp, ArrowUpDown, TriangleAlert } from '@/components/common/icons.ts';
 import { Money } from '@/components/common/Money.tsx';
 import { n0, n1, NBSP } from '@/format.ts';
+import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { cn } from '@/lib/utils.ts';
 import { cycleSort, setFilter, setSearch, setSelection, toggleSelected } from '@/store/actions.ts';
 import { useDerived } from '@/store/derived.tsx';
 import { getState, useStore } from '@/store/store.ts';
-import type { SortKey } from '@/store/types.ts';
+import type { SortKey, TableFilter } from '@/store/types.ts';
+import { CHIP } from './chip.ts';
 import { colWidth, STICKY_LEFT, visibleCols, type ColKey } from './columns.ts';
 import { PositionRow } from './PositionRow.tsx';
-import { rowsFor, visibleRows, type RowModel } from './rowModel.ts';
+import { FILTERS, rowsFor, visibleRows, type RowModel } from './rowModel.ts';
 
 const PAGE = 300;
 
 /** Сортируемый заголовок: кнопка внутри th, aria-sort на th. Строки не шире столбца (иначе налезают на соседний
- *  заголовок) — обрезаются многоточием, подпись целиком — в подсказке */
+ *  заголовок) — обрезаются многоточием, подпись целиком — в подсказке. У столбцов с числами (справа) значок слева
+ *  от подписи: подпись стоит ровно над числами */
 function SortHead(props: { k: SortKey; children: ReactNode; sub?: string; align?: 'left' | 'right'; label?: string; className?: string; style?: CSSProperties }) {
   const sort = useStore((s) => s.ui.sort);
   const on = sort.key === props.k;
@@ -35,23 +40,60 @@ function SortHead(props: { k: SortKey; children: ReactNode; sub?: string; align?
         aria-label={props.label}
         title={text ? `${text}${props.sub ? ` ${props.sub}` : ''}: сортировать` : undefined}
         className={cn(
-          'focus-ring group/sort inline-flex max-w-full items-center gap-1 rounded-sm font-medium hover:text-foreground',
-          right && 'text-right',
+          'focus-ring group/sort inline-flex max-w-full flex-col rounded-sm font-medium transition-colors hover:text-foreground',
+          right ? 'items-end text-right' : 'items-start',
           on ? 'text-foreground' : 'text-muted-foreground',
         )}
       >
-        <span className={cn('flex min-w-0 flex-col', right ? 'items-end' : 'items-start')}>
-          <span className="max-w-full truncate">{props.children}</span>
-          {props.sub && <span className="max-w-full truncate text-[11px] font-normal text-muted-foreground">{props.sub}</span>}
+        <span className={cn('inline-flex max-w-full items-center gap-1', right && 'flex-row-reverse')}>
+          <span className="min-w-0 truncate">{props.children}</span>
+          <Icon aria-hidden className={cn('size-3.5 shrink-0 transition-opacity', !on && 'opacity-35 group-hover/sort:opacity-100')} />
         </span>
-        <Icon aria-hidden className={cn('size-3.5 shrink-0', !on && 'opacity-40 group-hover/sort:opacity-100')} />
+        {props.sub && <span className="max-w-full truncate text-[11px] font-normal text-muted-foreground">{props.sub}</span>}
       </button>
     </th>
   );
 }
 
-const TH = 'h-11 px-1.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground';
-const TH_STICKY = 'sticky z-2 bg-background';
+const TH = 'h-10 px-1.5 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground';
+const TH_STICKY = 'sticky z-2 bg-card';
+
+/** Итог в подвале: подпись мелко над суммой — как двухстрочные заголовки столбцов */
+function FootSum({ label, title, children }: { label: string; title?: string; children: ReactNode }): ReactElement {
+  return (
+    <div className="flex flex-col items-end gap-0.5 leading-none" title={title}>
+      <span className="text-[11px] font-normal text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+/** Пустой список: поиск ничего не нашёл или в фильтре нет позиций — значок, пояснение, «Показать все позиции» */
+function NoRows({ search, filter }: { search: string; filter: TableFilter }): ReactElement {
+  const label = FILTERS.find((f) => f.id === filter)?.label ?? '';
+  const inFilter = filter !== 'all' ? ` в фильтре «${label}»` : '';
+  return (
+    <Empty className="gap-4 py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">{search ? <SearchX /> : <ListFilter />}</EmptyMedia>
+        <EmptyTitle>{search ? 'Ничего не найдено' : 'В этом фильтре позиций нет'}</EmptyTitle>
+        <EmptyDescription>
+          {search ? `По запросу «${search}»${inFilter} позиций нет. Ищем по обозначению и имени файла.` : 'Выберите другой фильтр или покажите все позиции.'}
+        </EmptyDescription>
+      </EmptyHeader>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setFilter('all');
+          setSearch('');
+        }}
+      >
+        Показать все позиции
+      </Button>
+    </Empty>
+  );
+}
 
 function MoneyHead({ cat, label, title }: { cat: CatKey; label: string; title: string }): ReactElement {
   return (
@@ -84,6 +126,9 @@ export function PositionsTable(): ReactElement {
   const shown = visible.length > limit ? visible.slice(0, limit) : visible;
   const selected = useMemo(() => new Set(selection), [selection]);
   const cols = useMemo(() => visibleCols(columns), [columns]);
+  // 1024–1279 px: компактные ширины — таблица со столбцами по умолчанию помещается без прокрутки вбок; уже — всё
+  // равно прокрутка, и закреплённому столбцу «Деталь» нужнее обычная ширина
+  const compact = useMediaQuery('(min-width: 1024px) and (max-width: 1279px)');
   const container = useRef<HTMLDivElement>(null);
 
   // ---------- выбор строк: щелчок — одна, Shift — диапазон от последней ----------
@@ -162,8 +207,8 @@ export function PositionsTable(): ReactElement {
 
   const markupPct = order.markupPct;
   const total = d.quote.total;
-  const width = (c: ColKey) => (c === 'name' ? undefined : colWidth(c, columns));
-  const minWidth = cols.reduce((a, c) => a + colWidth(c, columns), 0);
+  const width = (c: ColKey) => (c === 'name' ? undefined : colWidth(c, columns, compact));
+  const minWidth = cols.reduce((a, c) => a + colWidth(c, columns, compact), 0);
   const nCols = cols.length;
   const pieces = d.quote.lines.reduce((a, l) => a + l.qty, 0);
   // колонки между «Деталью» и «Себест.» в строке итога
@@ -177,20 +222,30 @@ export function PositionsTable(): ReactElement {
       tabIndex={-1}
       onScroll={onScroll}
       data-scrolled="false"
+      data-selecting={selection.length > 0 || undefined}
       className={cn(
+        // карточка на тонированном фоне страницы: белая, тонкая рамка-тень (не border — не съедает ширину столбцов)
+        'group/table relative overflow-auto rounded-xl bg-card shadow-xs ring-1 ring-foreground/8 outline-none',
         // высота — до нижнего поля страницы (pb-24): и в конце прокрутки шапка таблицы не уходит под липкие полосы
-        'group/table relative max-h-[calc(100dvh-var(--header-h)-var(--strip-h)-11.25rem)] overflow-auto rounded-lg border outline-none',
+        'max-h-[calc(100dvh-var(--header-h)-var(--strip-h)-11.25rem)]',
         // строки выбраны — снизу панель массовой правки (уже 1280 px — в две строки, под неё +2rem в PositionsTab)
         selection.length > 0 && 'max-xl:max-h-[calc(100dvh-var(--header-h)-var(--strip-h)-13.25rem)]',
       )}
     >
-      <table className="w-full table-fixed border-separate border-spacing-0 text-[13px] [&_td]:border-b [&_th]:border-b" style={{ minWidth }}>
+      <table
+        className={cn(
+          'w-full table-fixed border-separate border-spacing-0 text-[13px] [&_th]:border-b',
+          // разделители строк — тоньше рамки шапки; у последней строки нет: линию над итогом рисует подвал
+          '[&_td]:border-b [&_td]:border-border/70 [&>tbody>tr:last-child>td]:border-b-0',
+        )}
+        style={{ minWidth }}
+      >
         <colgroup>
           {cols.map((c) => (
             <col key={c} style={{ width: width(c) }} />
           ))}
         </colgroup>
-        <thead className="sticky top-0 z-10 bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/85">
+        <thead className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-backdrop-filter:bg-card/85">
           <tr>
             <th className={cn(TH, TH_STICKY, 'pr-0')} style={{ left: STICKY_LEFT.select }}>
               <div className="flex justify-center">
@@ -207,9 +262,10 @@ export function PositionsTable(): ReactElement {
             >
               Деталь
             </SortHead>
-            <th className={TH}>Материал</th>
-            <th className={cn(TH, 'text-right')}>Кол-во</th>
-            {columns.bends && <th className={TH}>Гибы × длина</th>}
+            {/* подписи над полями — с отступом, как текст внутри тихого поля: стоят ровно над значениями */}
+            <th className={cn(TH, 'pl-[15px]')}>Материал</th>
+            <th className={cn(TH, 'pr-[13px] text-right')}>Кол-во</th>
+            {columns.bends && <th className={cn(TH, 'pl-3')}>Гибы × длина</th>}
             {columns.geometry && <th className={TH}>Габарит · масса · рез</th>}
             {columns.breakdown && (
               <>
@@ -255,24 +311,14 @@ export function PositionsTable(): ReactElement {
           ))}
           {!visible.length && (
             <tr>
-              <td colSpan={nCols} className="h-28 text-center text-muted-foreground">
-                <p>{search ? `Ничего не найдено по запросу «${search}»` : 'В этом фильтре позиций нет'}</p>
-                <Button
-                  variant="link"
-                  size="sm"
-                  onClick={() => {
-                    setFilter('all');
-                    setSearch('');
-                  }}
-                >
-                  Показать все позиции
-                </Button>
+              <td colSpan={nCols} className="p-0">
+                <NoRows search={search} filter={filter} />
               </td>
             </tr>
           )}
           {visible.length > shown.length && (
             <tr>
-              <td colSpan={nCols} className="py-2 text-center">
+              <td colSpan={nCols} className="py-3 text-center">
                 <Button variant="outline" size="sm" onClick={() => setLimit((l) => l + PAGE)}>
                   Показать ещё ({Math.min(PAGE, visible.length - shown.length)})
                 </Button>
@@ -280,37 +326,46 @@ export function PositionsTable(): ReactElement {
             </tr>
           )}
         </tbody>
-        <tfoot className={cn('sticky bottom-0 z-10 bg-background font-medium transition-opacity', d.stale && 'opacity-60')}>
-          <tr className="[&>td]:border-t [&>td]:border-b-0">
-            <td colSpan={3} className={cn('sticky left-0 z-2 h-10 bg-background px-3 whitespace-nowrap')}>
-              Итого {n0(d.quote.lines.length)}
-              {NBSP}поз. · {n0(pieces)}
-              {NBSP}шт
-              {d.quote.unpriced > 0 && <span className="ml-2 text-xs font-normal text-danger">без цены: {d.quote.unpriced}</span>}
+        {/* итог — сводной полосой (плашка темнее строк); суммы стоят под своими столбцами */}
+        <tfoot className={cn('sticky bottom-0 z-10 transition-opacity', d.stale && 'opacity-60')}>
+          <tr className="[&>td]:h-12 [&>td]:border-t [&>td]:border-b-0 [&>td]:bg-surface">
+            <td colSpan={3} className="sticky left-0 z-2 px-3 whitespace-nowrap">
+              <span className="font-semibold">Итого</span>
+              <span className="ml-2 text-muted-foreground tabular-nums">
+                {n0(d.quote.lines.length)}
+                {NBSP}поз. · {n0(pieces)}
+                {NBSP}шт
+              </span>
+              {d.quote.unpriced > 0 && <span className={cn(CHIP, 'ml-2 bg-danger-soft text-danger')}>без цены: {d.quote.unpriced}</span>}
             </td>
             {midCols > 0 && <td colSpan={midCols} />}
             {columns.cost && (
-              <td className="px-1.5 text-right whitespace-nowrap" title={order.delivery > 0 ? 'Себестоимость заказа, включая доставку' : 'Себестоимость заказа'}>
-                <span className="mr-1 text-xs font-normal text-muted-foreground">себест.</span>
-                <Money value={d.res.totals.cost} />
+              <td className="px-1.5 text-right whitespace-nowrap">
+                <FootSum label="себест." title={order.delivery > 0 ? 'Себестоимость заказа, включая доставку' : 'Себестоимость заказа'}>
+                  <Money value={d.res.totals.cost} className="font-medium" />
+                </FootSum>
               </td>
             )}
             <td className="px-1.5 text-right whitespace-nowrap">
               {!columns.cost && (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="text-xs font-normal text-muted-foreground" tabIndex={0}>
-                      себест. <Money value={d.res.totals.cost} />
+                    <span tabIndex={0} className="focus-ring inline-block rounded-sm">
+                      <FootSum label="себест.">
+                        <Money value={d.res.totals.cost} className="font-medium" />
+                      </FootSum>
                     </span>
                   </TooltipTrigger>
                   <TooltipContent>Себестоимость заказа{order.delivery > 0 ? ', включая доставку' : ''}</TooltipContent>
                 </Tooltip>
               )}
             </td>
-            <td className="px-1.5 text-right whitespace-nowrap" colSpan={2}>
-              <span className="mr-1 text-xs font-normal text-muted-foreground">клиенту</span>
-              <Money value={d.quote.total} kop={kop} className="font-semibold" />
+            <td className="px-1.5 text-right whitespace-nowrap">
+              <FootSum label="клиенту">
+                <Money value={d.quote.total} kop={kop} className="text-sm font-semibold" />
+              </FootSum>
             </td>
+            <td />
           </tr>
         </tfoot>
       </table>

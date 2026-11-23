@@ -1,5 +1,6 @@
 // «Перед отправкой»: что ещё не проверено (ошибки, пункты для проверки, цены металла, вопросы клиенту)
-// и внутренняя строка «Только для вас» — в КП она не попадает.
+// и внутренняя строка «Только для вас» — в КП она не попадает. Строка-ссылка нажимается целиком (значок, текст, →);
+// действие без перехода («Проверить по очереди», «Включить») — кнопкой под текстом.
 import type { ReactElement, ReactNode } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Spinner } from '@/components/ui/spinner.tsx';
@@ -28,26 +29,48 @@ function openItem(item: AttentionItem): void {
   else openSheet({ kind: 'item', itemId: item.id });
 }
 
-function Row({ icon, children, className }: { icon: ReactNode; children: ReactNode; className?: string }): ReactElement {
+const OK = <CircleCheck className="text-ok" />;
+const WARN = <TriangleAlert className="text-warn" />;
+
+interface RowProps {
+  icon: ReactNode;
+  children: ReactNode;
+  onClick?: () => void; // строка-ссылка: нажимается целиком
+  action?: ReactNode; // кнопка под текстом
+  tone?: 'ok' | 'ai'; // «всё проверено» — зелёная плашка, «идёт анализ ИИ» — фиолетовая
+}
+
+function Row({ icon, children, onClick, action, tone }: RowProps): ReactElement {
+  const line = 'flex w-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-left';
+  const body = (
+    <>
+      <span className="mt-px shrink-0 [&_svg]:size-4">{icon}</span>
+      <span className="min-w-0 flex-1">{children}</span>
+      {onClick && (
+        <ChevronRight aria-hidden className="mt-px size-4 shrink-0 text-muted-foreground/70 transition-transform duration-150 ease-out-soft group-hover:translate-x-0.5" />
+      )}
+    </>
+  );
   return (
-    <li className={cn('flex items-start gap-2', className)}>
-      <span className="mt-0.5 shrink-0 [&_svg]:size-4">{icon}</span>
-      <div className="min-w-0 flex-1">{children}</div>
+    <li className={cn('flex flex-col rounded-lg', tone === 'ok' && 'bg-ok-soft font-medium text-ok', tone === 'ai' && 'bg-ai-soft')}>
+      {onClick ? (
+        <button type="button" onClick={onClick} className={cn(line, 'group transition-colors hover:bg-foreground/[0.045] focus-ring')}>
+          {body}
+        </button>
+      ) : (
+        <div className={line}>{body}</div>
+      )}
+      {action && <div className="flex flex-wrap gap-1.5 pb-1.5 pl-[2.125rem]">{action}</div>}
     </li>
   );
 }
 
-/** Строка-ссылка: текст и → (весь ряд нажимается) */
-function LinkRow({ onClick, children }: { onClick: () => void; children: ReactNode }): ReactElement {
+/** Кнопка действия под текстом строки */
+function Act({ children, onClick, title }: { children: string; onClick: () => void; title?: string }): ReactElement {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group -mx-1 flex w-[calc(100%+0.5rem)] items-start gap-1 rounded-sm px-1 text-left hover:bg-muted focus-ring"
-    >
-      <span className="min-w-0 flex-1 group-hover:underline">{children}</span>
-      <ChevronRight aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-    </button>
+    <Button variant="outline" size="xs" title={title} onClick={onClick} className="pointer-coarse:h-8 pointer-coarse:px-3">
+      {children}
+    </Button>
   );
 }
 
@@ -89,44 +112,43 @@ export function BeforeSend(): ReactElement {
   const seenDocs = seen ? ctx.documents.length > 0 || ctx.unmatchedRequestLines.length > 0 : hasDocs;
   // «Количество верное» без заявки — до новых позиций
   const noSourceId = `qty-nosource:${positions.filter((p) => !p.disabled).length}`;
-  const qtyRow = (ok: boolean, children: ReactNode) => (
-    <Row icon={ok ? <CircleCheck className="text-ok" /> : <TriangleAlert className="text-warn" />}>{children}</Row>
-  );
   let qtyOk = false;
   let qty: ReactElement;
   if (qtyOpen || (!ai && !qtyAcked)) {
-    qty = qtyRow(false, <LinkRow onClick={toRequest}>Количество не сверено с заявкой</LinkRow>);
+    qty = (
+      <Row icon={WARN} onClick={toRequest}>
+        Количество не сверено с заявкой
+      </Row>
+    );
   } else if (!ai) {
     qtyOk = true;
-    qty = qtyRow(true, 'Количество сверено с заявкой (вручную)');
+    qty = <Row icon={OK}>Количество сверено с заявкой (вручную)</Row>;
   } else if (hasRequest ? seenRequest : hasDocs && seenDocs) {
     qtyOk = true;
-    qty = qtyRow(true, hasRequest ? 'Количество сверено с заявкой (ИИ)' : 'Количество сверено с документами заказа (ИИ)');
+    qty = <Row icon={OK}>{hasRequest ? 'Количество сверено с заявкой (ИИ)' : 'Количество сверено с документами заказа (ИИ)'}</Row>;
   } else if (hasRequest || hasDocs) {
     // заявку (документы) добавили после анализа — ИИ количество с ними не сверял
-    qty = qtyRow(
-      false,
-      <div className="flex flex-wrap items-center gap-x-2">
-        <span>{hasRequest ? 'Заявка добавлена после анализа ИИ — количество с ней не сверено' : 'Документы добавлены после анализа ИИ — количество с ними не сверено'}</span>
-        {canRun && (
-          <Button variant="link" size="xs" className="h-auto px-0" onClick={() => void runAnalysis()}>
-            Обновить анализ ИИ
-          </Button>
-        )}
-      </div>,
+    qty = (
+      <Row icon={WARN} action={canRun && <Act onClick={() => void runAnalysis()}>Обновить анализ ИИ</Act>}>
+        {hasRequest ? 'Заявка добавлена после анализа ИИ — количество с ней не сверено' : 'Документы добавлены после анализа ИИ — количество с ними не сверено'}
+      </Row>
     );
   } else if (acks?.[noSourceId]) {
     qtyOk = true;
-    qty = qtyRow(true, 'Количество проверено вручную — заявки нет');
+    qty = <Row icon={OK}>Количество проверено вручную — заявки нет</Row>;
   } else {
-    qty = qtyRow(
-      false,
-      <>
-        <LinkRow onClick={toRequest}>Заявки нет — количество взято из файлов · Добавить заявку</LinkRow>
-        <Button variant="link" size="xs" className="h-auto px-0" title="Количество проверено — заявки нет" onClick={() => acknowledge(noSourceId)}>
-          Количество верное
-        </Button>
-      </>,
+    qty = (
+      <Row
+        icon={WARN}
+        onClick={toRequest}
+        action={
+          <Act title="Количество проверено — заявки нет" onClick={() => acknowledge(noSourceId)}>
+            Количество верное
+          </Act>
+        }
+      >
+        Заявки нет — количество взято из файлов · Добавить заявку
+      </Row>
     );
   }
 
@@ -139,70 +161,72 @@ export function BeforeSend(): ReactElement {
     return at ? `${label}: цена от ${dateDay(at)}` : i.title;
   };
 
+  const allOk = open.length === 0 && qtyOk && pending === 0 && !aiRunning;
+
   return (
     <section aria-labelledby="before-send-title" className="flex flex-col gap-2">
-      <h3 id="before-send-title" className="text-sm font-semibold">
+      <h3 id="before-send-title" className="text-sm font-semibold tracking-tight">
         Перед отправкой
       </h3>
-      <ul className="space-y-1.5 text-sm">
+      <ul className="-mx-2 flex flex-col gap-0.5 text-[13px] leading-snug">
         {aiRunning && (
-          <Row icon={<Spinner aria-hidden role="presentation" className="text-ai" />}>
+          <Row icon={<Spinner aria-hidden role="presentation" className="text-ai" />} tone="ai">
             Идёт анализ ИИ — сумма предварительная. Если отправить сейчас, его правки не применятся сами
           </Row>
         )}
         {qty}
 
         {problems.map((i) => (
-          <Row key={i.id} icon={<OctagonAlert className="text-danger" />}>
+          <Row key={i.id} icon={<OctagonAlert className="text-danger" />} onClick={() => openItem(i)}>
             <span className="sr-only">ошибка: </span>
-            <LinkRow onClick={() => openItem(i)}>{i.title}</LinkRow>
+            {i.title}
           </Row>
         ))}
 
         {checks.length > 0 && (
-          <Row icon={<TriangleAlert className="text-warn" />}>
-            <div className="flex flex-wrap items-center gap-x-2">
-              <span>
-                Ещё {checks.length} {plural(checks.length, 'пункт', 'пункта', 'пунктов')} проверить
-              </span>
-              <Button variant="link" size="xs" className="h-auto px-0" onClick={() => startTriage()}>
-                Проверить по очереди
-              </Button>
-            </div>
+          <Row icon={WARN} action={<Act onClick={() => startTriage()}>Проверить по очереди</Act>}>
+            Ещё {checks.length} {plural(checks.length, 'пункт', 'пункта', 'пунктов')} проверить
           </Row>
         )}
 
         {prices.map((i) => (
-          <Row key={i.id} icon={<TriangleAlert className="text-warn" />}>
-            <LinkRow onClick={() => setTab('prices')}>{priceText(i)}</LinkRow>
+          <Row key={i.id} icon={WARN} onClick={() => setTab('prices')}>
+            {priceText(i)}
           </Row>
         ))}
 
         {questions > 0 && !withQuestions && (
-          <Row icon={<Info className="text-muted-foreground" />}>
-            <div className="flex flex-wrap items-center gap-x-2">
-              <span>
-                {questions} {plural(questions, 'вопрос', 'вопроса', 'вопросов')} клиенту {plural(questions, 'не включён', 'не включены', 'не включены')}
-              </span>
-              <Button variant="link" size="xs" className="h-auto px-0" onClick={() => setQuoteQuestions(true)}>
-                Включить
-              </Button>
-            </div>
+          <Row icon={<Info className="text-muted-foreground" />} action={<Act onClick={() => setQuoteQuestions(true)}>Включить</Act>}>
+            {questions} {plural(questions, 'вопрос', 'вопроса', 'вопросов')} клиенту {plural(questions, 'не включён', 'не включены', 'не включены')}
           </Row>
         )}
 
-        {open.length === 0 && qtyOk && pending === 0 && !aiRunning && (
-          <Row icon={<CircleCheck className="text-ok" />} className="font-medium">
+        {allOk && (
+          <Row icon={OK} tone="ok">
             Всё проверено — можно отправлять клиенту
           </Row>
         )}
       </ul>
-      <p className="mt-1 flex items-start gap-2 rounded-md bg-muted px-2.5 py-2 text-xs text-muted-foreground">
-        <Lock aria-hidden className="mt-px size-3.5 shrink-0" />
-        <span>
-          Только для вас: себестоимость {rub0(q.cost)} · выручка {rub0(q.revenue)} · маржа {pct1(q.marginPct)}
-        </span>
-      </p>
+      <div className="mt-1 rounded-lg bg-surface px-3 py-2.5">
+        <p className="label-caps flex items-center gap-1.5">
+          <Lock aria-hidden className="size-3" />
+          Только для вас
+        </p>
+        <dl className="mt-1.5 grid grid-cols-3 gap-2 text-xs">
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Себестоимость</dt>
+            <dd className="font-medium whitespace-nowrap tabular-nums">{rub0(q.cost)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Выручка</dt>
+            <dd className="font-medium whitespace-nowrap tabular-nums">{rub0(q.revenue)}</dd>
+          </div>
+          <div className="min-w-0">
+            <dt className="text-muted-foreground">Маржа</dt>
+            <dd className="font-medium whitespace-nowrap tabular-nums">{pct1(q.marginPct)}</dd>
+          </div>
+        </dl>
+      </div>
     </section>
   );
 }

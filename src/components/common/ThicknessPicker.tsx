@@ -5,7 +5,7 @@ import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
 import { getMaterial } from '@/core/materials.ts';
 import { n1, thick } from '@/format.ts';
-import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, useGuessedDescription } from './guessed.tsx';
+import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, QUIET_CHEVRON, QUIET_CLASS, useGuessedDescription } from './guessed.tsx';
 import { ChevronDown } from './icons.ts';
 import { parseNum } from './NumInput.tsx';
 
@@ -16,6 +16,7 @@ export interface ThicknessPickerProps {
   size?: 'sm' | 'default';
   guessed?: boolean;
   ai?: boolean;
+  quiet?: boolean; // тихое поле таблицы: рамка и стрелка — при наведении на строку и в фокусе
   'aria-label'?: string; // по умолчанию «Толщина»
   className?: string;
 }
@@ -23,7 +24,7 @@ export interface ThicknessPickerProps {
 const sameT = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 const keyOf = (t: number) => `t:${t}`;
 
-export function ThicknessPicker({ materialId, value, onChange, size = 'default', guessed, ai, className, ...rest }: ThicknessPickerProps): ReactElement {
+export function ThicknessPicker({ materialId, value, onChange, size = 'default', guessed, ai, quiet, className, ...rest }: ThicknessPickerProps): ReactElement {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const [active, setActive] = useState('');
@@ -60,6 +61,7 @@ export function ThicknessPicker({ materialId, value, onChange, size = 'default',
   };
 
   const sm = size === 'sm';
+  const calm = quiet && !guessed && !ai;
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <GuessedTooltip guessed={guessed}>
@@ -68,14 +70,16 @@ export function ThicknessPicker({ materialId, value, onChange, size = 'default',
             type="button"
             aria-label={`${rest['aria-label'] ?? 'Толщина'}: ${value != null ? thick(value) : 'не выбрана'}`}
             aria-describedby={desc.id}
+            // как у списка (SelectTrigger): белое поле с лёгкой тенью на тонированном фоне
             className={cn(
-              'flex w-fit min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-transparent pr-2 pl-2.5',
-              'text-sm whitespace-nowrap transition-colors outline-none select-none',
-              'focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50',
-              'dark:bg-input/30 dark:hover:bg-input/50',
+              'group/quiet flex w-fit min-w-0 items-center justify-between gap-1 rounded-lg border border-input bg-card pr-2 pl-2.5 shadow-xs',
+              'text-sm whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150 outline-none select-none',
+              'hover:border-foreground/20 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25',
+              'disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/20 dark:hover:bg-input/40',
               'aria-expanded:border-ring',
               sm ? 'h-7 gap-0.5 rounded-[min(var(--radius-md),10px)] pr-1 pl-2 text-[13px]' : 'h-8',
               'pointer-coarse:h-9',
+              calm && QUIET_CLASS,
               guessed && GUESSED_CLASS,
               ai && AI_CLASS,
               className,
@@ -83,7 +87,7 @@ export function ThicknessPicker({ materialId, value, onChange, size = 'default',
           >
             {guessed && <GuessedIcon />}
             <span className={cn('truncate tabular-nums', value == null && 'text-muted-foreground')}>{value != null ? thick(value) : '—'}</span>
-            <ChevronDown aria-hidden className={cn('shrink-0 text-muted-foreground', sm ? 'size-3.5' : 'size-4')} />
+            <ChevronDown aria-hidden className={cn('shrink-0 text-muted-foreground', sm ? 'size-3.5' : 'size-4', calm && !open && QUIET_CHEVRON)} />
             {desc.node}
           </button>
         </PopoverTrigger>

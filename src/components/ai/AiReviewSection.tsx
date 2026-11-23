@@ -1,5 +1,6 @@
 // Раздел «Анализ ИИ» в карточке позиции: статус, комментарий с цитатами, операции, предложения с решениями
 // (ждёт решения — «Принять»/«Отклонить»; применено/отклонено — переключатель «Учитывать») и ≈ Δ клиенту.
+// Язык тот же, что у чипов в таблице: ждущее решения — пунктирная фиолетовая рамка, применённое — мягкий фиолетовый фон.
 // Нет анализа — раздел скрыт.
 import { useId, type ReactElement } from 'react';
 import { aiDisabled, decisionOf, FIELD_OF, isApplicable, reviewFor } from '@/ai/apply.ts';
@@ -13,6 +14,7 @@ import { fieldLabel, formatAiValue, suggestionLabel } from '@/components/common/
 import { StatusIcon } from '@/components/common/StatusIcon.tsx';
 import { acceptSuggestions, rejectSuggestions, setSuggestion } from '@/store/aiActions.ts';
 import { useStore } from '@/store/store.ts';
+import { AI_ACCEPT, AiTile, Pill, QUIET, TOUCH, type PillTone } from './AiMark.tsx';
 import { AiText } from './AiText.tsx';
 import { DeltaLine } from './OfferChip.tsx';
 import { useSuggestionDelta } from './useSuggestionDelta.ts';
@@ -21,10 +23,10 @@ export interface AiReviewSectionProps {
   positionId: string;
 }
 
-const STATUS: Record<AiStatus, { kind: 'problem' | 'check' | 'ok'; label: string }> = {
-  problem: { kind: 'problem', label: 'проблема' },
-  check: { kind: 'check', label: 'проверить' },
-  ok: { kind: 'ok', label: 'в порядке' },
+const STATUS: Record<AiStatus, { kind: 'problem' | 'check' | 'ok'; label: string; tone: PillTone }> = {
+  problem: { kind: 'problem', label: 'проблема', tone: 'danger' },
+  check: { kind: 'check', label: 'проверить', tone: 'warn' },
+  ok: { kind: 'ok', label: 'в порядке', tone: 'ok' },
 };
 
 /** «Количество: 1 шт → 5 шт», «+ Покраска 377 ₽/шт», «Исключить из расчёта» */
@@ -40,21 +42,31 @@ function SuggestionRow({ s, base, positionId, locked }: { s: AiSuggestion; base:
   const delta = useSuggestionDelta(s.id, !locked);
   const switchId = useId();
   const text = suggestionText(s, base);
+  const pending = !locked && decision === 'pending';
   return (
-    <li className="space-y-1 rounded-md border px-3 py-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <li
+      className={cn(
+        'space-y-1 rounded-lg border px-3 py-2.5 transition-colors',
+        pending ? 'border-dashed border-ai/45 bg-ai-soft/25' : decision === 'applied' && !locked ? 'border-transparent bg-ai-soft/45' : 'border-transparent bg-surface',
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        {/* basis: на узкой панели кнопки уходят под текст, а не сжимают его в столбик */}
         <span
-          className={cn('min-w-0 flex-1 text-sm font-medium', decision === 'rejected' && 'text-muted-foreground line-through decoration-muted-foreground/50')}
+          className={cn(
+            'min-w-0 flex-1 basis-52 text-sm font-medium',
+            decision === 'rejected' && 'text-muted-foreground line-through decoration-muted-foreground/50',
+          )}
         >
           {text}
         </span>
         {locked ? null : decision === 'pending' ? (
           <span className="flex items-center gap-1">
-            <span className="mr-1 text-xs text-ai">ждёт решения</span>
-            <Button variant="outline" size="xs" className="text-ai hover:text-ai" onClick={() => acceptSuggestions([s.id])}>
+            <span className="mr-1 text-xs font-medium text-ai">ждёт решения</span>
+            <Button variant="ghost" size="xs" className={cn(AI_ACCEPT, TOUCH)} onClick={() => acceptSuggestions([s.id])}>
               {s.kind === 'disable' ? 'Исключить' : 'Принять'}
             </Button>
-            <Button variant="ghost" size="xs" onClick={() => rejectSuggestions([s.id])}>
+            <Button variant="ghost" size="xs" className={cn(QUIET, TOUCH)} onClick={() => rejectSuggestions([s.id])}>
               Отклонить
             </Button>
           </span>
@@ -67,17 +79,17 @@ function SuggestionRow({ s, base, positionId, locked }: { s: AiSuggestion; base:
               onCheckedChange={(on) => setSuggestion(s.id, on)}
               aria-label={`Учитывать: ${text}`}
             />
-            <label htmlFor={switchId} className="text-xs">
+            <label htmlFor={switchId} className="cursor-pointer text-xs">
               Учитывать
             </label>
-            <span className={cn('text-xs', decision === 'applied' ? 'text-ai' : 'text-muted-foreground')}>
+            <span className={cn('text-xs font-medium', decision === 'applied' ? 'text-ai' : 'text-muted-foreground')}>
               {decision === 'applied' ? 'применено' : 'отклонено'}
             </span>
           </span>
         )}
       </div>
-      {s.reason && <AiText as="p" text={s.reason} positionId={positionId} evidence className="text-xs text-muted-foreground" />}
-      {!locked && <DeltaLine delta={delta} className="block text-xs text-muted-foreground" />}
+      {s.reason && <AiText as="p" text={s.reason} positionId={positionId} evidence className="text-xs leading-relaxed text-muted-foreground" />}
+      {!locked && <DeltaLine delta={delta} className="block text-xs font-medium text-foreground/80" />}
     </li>
   );
 }
@@ -95,16 +107,17 @@ export function AiReviewSection({ positionId }: AiReviewSectionProps): ReactElem
   const locked = !!base.disabled; // исключена вручную — предложения не применяются
   const aiOff = !locked && aiDisabled(ai, positionId); // исключена по предложению ИИ — решается только само исключение
   return (
-    <section aria-labelledby={headingId} data-sheet-focus="ai" className="space-y-2">
+    <section aria-labelledby={headingId} data-sheet-focus="ai" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        <AiTile size="sm" />
         <h3 id={headingId} tabIndex={-1} className="text-sm font-semibold outline-none">
           Анализ ИИ
         </h3>
         {status && (
-          <Badge variant="outline" className="gap-1">
-            <StatusIcon kind={status.kind} />
+          <Pill tone={status.tone} className="h-5 px-2">
+            <StatusIcon kind={status.kind} className="text-current" />
             {status.label}
-          </Badge>
+          </Pill>
         )}
       </div>
       {!review &&
@@ -115,23 +128,23 @@ export function AiReviewSection({ positionId }: AiReviewSectionProps): ReactElem
         ))}
       {review?.comment && <AiText as="p" text={review.comment} positionId={positionId} evidence className="text-sm leading-relaxed" />}
       {review && review.operations.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          <span className="mr-1 text-xs text-muted-foreground">Операции:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-0.5 text-xs text-muted-foreground">Операции:</span>
           {review.operations.map((op) => (
-            <Badge key={op} variant="outline" className="font-normal">
+            <Badge key={op} variant="secondary" className="font-normal">
               {op}
             </Badge>
           ))}
         </div>
       )}
       {offers.length > 0 && (
-        <div className="space-y-1.5">
-          <h4 className="text-xs font-medium text-muted-foreground">Предложения</h4>
+        <div className="space-y-2">
+          <h4 className="label-caps">Предложения</h4>
           {locked && <p className="text-xs text-muted-foreground">Позиция исключена из расчёта — предложения ИИ не применяются.</p>}
           {aiOff && offers.length > 1 && (
             <p className="text-xs text-muted-foreground">Позиция исключена по предложению ИИ — остальные предложения не применяются, пока она не в расчёте.</p>
           )}
-          <ul className="space-y-1.5">
+          <ul className="space-y-2">
             {offers.map((s) => (
               <SuggestionRow key={s.id} s={s} base={base} positionId={positionId} locked={locked || (aiOff && s.kind !== 'disable')} />
             ))}

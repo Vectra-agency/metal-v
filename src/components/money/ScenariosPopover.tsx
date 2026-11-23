@@ -1,11 +1,12 @@
 // «Сценарии наценки»: цена клиенту, выручка и маржа при 30/50/70/100 % (и своей наценке) — каждая строка
 // считается buildQuote, поэтому строка с текущей наценкой совпадает с KPI. Внизу — «Наценка под цену».
 import { useMemo, useRef, useState, type ReactElement } from 'react';
+import { ChartNoAxesColumn } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
 import { Money } from '@/components/common/Money.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
-import { ChevronDown } from '@/components/common/icons.ts';
+import { Check, ChevronDown } from '@/components/common/icons.ts';
 import { cn } from '@/lib/utils.ts';
 import { n1, NBSP, pct1 } from '@/format.ts';
 import { buildQuote, clientMoney, type Quote } from '@/quote.ts';
@@ -61,55 +62,62 @@ function ScenariosBody(): ReactElement {
 
   return (
     <>
-      <div className="px-3 pt-3">
-        <h3 className="text-sm font-semibold">Сценарии наценки</h3>
-        <p className="text-xs text-muted-foreground">Строка — выбрать наценку. Цены за шт округлены, как в КП.</p>
+      <div className="px-4 pt-3.5 pb-2 max-sm:px-3">
+        <h3 className="text-sm font-semibold tracking-tight">Сценарии наценки</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">Нажмите строку — наценка применится. Цены за шт округлены, как в КП.</p>
       </div>
       {/* на телефоне — мельче и с узкими полями: суммы с копейками помещаются в 358 px */}
-      <table className="w-full text-[13px] max-sm:text-xs">
-        <thead>
-          <tr className="border-b text-xs text-muted-foreground">
-            <th className="px-3 py-1.5 text-left font-medium max-sm:px-2">Наценка</th>
-            <th className="px-2 py-1.5 text-right font-medium">Цена клиенту</th>
-            <th className="px-2 py-1.5 text-right font-medium">Выручка</th>
-            <th className="px-3 py-1.5 text-right font-medium max-sm:px-2">Маржа</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ m, q }) => {
-            const on = m === current;
-            return (
-              <tr
-                key={m}
-                onClick={() => setMarkup(m)}
-                className={cn('cursor-pointer border-b last:border-b-0 hover:bg-muted/60', on && 'bg-accent hover:bg-accent font-medium')}
-              >
-                <td className="px-3 py-1 max-sm:px-2">
-                  <button
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={`Наценка ${n1(m)} %: цена клиенту ${clientMoney(q, q.total)}, выручка ${clientMoney(q, q.revenue)}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setMarkup(m);
-                    }}
-                    className="rounded-sm tabular-nums focus-ring"
-                  >
-                    {`${n1(m)}${NBSP}%`}
-                    {!MARKUP_PRESETS.includes(m) && <span className="ml-1 text-xs font-normal text-muted-foreground">своя</span>}
-                  </button>
-                </td>
-                <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">{clientMoney(q, q.total)}</td>
-                <td className="px-2 py-1 text-right whitespace-nowrap tabular-nums">{clientMoney(q, q.revenue)}</td>
-                <td className="px-3 py-1 text-right tabular-nums max-sm:px-2">{pct1(q.marginPct)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className="flex flex-col gap-1.5 border-t bg-muted/40 px-3 py-2.5">
+      <div className="px-1.5 pb-1.5">
+        <table className="w-full border-separate border-spacing-0 text-[13px] max-sm:text-xs">
+          <thead>
+            <tr className="text-xs text-muted-foreground">
+              <th className="px-2.5 py-1.5 text-left font-medium max-sm:px-1.5">Наценка</th>
+              <th className="px-2 py-1.5 text-right font-medium">Цена клиенту</th>
+              <th className="px-2 py-1.5 text-right font-medium">Выручка</th>
+              <th className="px-2.5 py-1.5 text-right font-medium max-sm:px-1.5">Маржа</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ m, q }) => {
+              const on = m === current;
+              return (
+                <tr
+                  key={m}
+                  onClick={() => setMarkup(m)}
+                  // фон — на ячейках: у строки таблицы скругление не работает
+                  className={cn(
+                    'cursor-pointer tabular-nums *:transition-colors *:first:rounded-l-lg *:last:rounded-r-lg',
+                    on ? 'font-medium text-foreground *:bg-accent' : 'hover:*:bg-muted/70',
+                  )}
+                >
+                  <td className="h-9 px-2.5 max-sm:px-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={`Наценка ${n1(m)} %: цена клиенту ${clientMoney(q, q.total)}, выручка ${clientMoney(q, q.revenue)}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMarkup(m);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-sm tabular-nums focus-ring"
+                    >
+                      <Check aria-hidden className={cn('size-3.5 shrink-0', on ? 'text-foreground' : 'text-transparent')} />
+                      {`${n1(m)}${NBSP}%`}
+                      {!MARKUP_PRESETS.includes(m) && <span className="text-xs font-normal text-muted-foreground">своя</span>}
+                    </button>
+                  </td>
+                  <td className="px-2 text-right whitespace-nowrap">{clientMoney(q, q.total)}</td>
+                  <td className={cn('px-2 text-right whitespace-nowrap', !on && 'text-muted-foreground')}>{clientMoney(q, q.revenue)}</td>
+                  <td className={cn('px-2.5 text-right max-sm:px-1.5', !on && 'text-muted-foreground')}>{pct1(q.marginPct)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-col gap-2 border-t bg-surface px-4 py-3 max-sm:px-3">
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span>Наценка под цену:</span>
+          <span className="font-medium">Наценка под цену</span>
           <NumInput
             value={target}
             allowEmpty
@@ -124,12 +132,12 @@ function ScenariosBody(): ReactElement {
             aria-label="Нужная цена клиенту, ₽"
             className="w-36"
           />
-          <span aria-live="polite" className="tabular-nums">
-            → {fit != null && !below ? <b className="font-semibold">{pctFixed1(fit)}</b> : '—'}
+          <span aria-live="polite" className="text-muted-foreground tabular-nums">
+            → {fit != null && !below ? <b className="font-semibold text-foreground">{pctFixed1(fit)}</b> : '—'}
           </span>
         </div>
         <div className="flex items-end gap-3">
-          <p className={cn('min-w-0 flex-1 text-xs', below ? 'text-danger' : 'text-muted-foreground')}>
+          <p className={cn('min-w-0 flex-1 text-xs leading-relaxed', below ? 'text-danger' : 'text-muted-foreground')}>
             {below ? (
               `Цена ниже себестоимости (${money(cost)})`
             ) : fitQuote ? (
@@ -141,7 +149,7 @@ function ScenariosBody(): ReactElement {
               `Себестоимость ${money(cost)}: введите цену клиенту — подберём наценку`
             )}
           </p>
-          <Button size="xs" disabled={fit == null || below} onClick={() => apply(target)}>
+          <Button size="sm" disabled={fit == null || below} onClick={() => apply(target)}>
             Применить
           </Button>
         </div>
@@ -150,17 +158,18 @@ function ScenariosBody(): ReactElement {
   );
 }
 
-export function ScenariosPopover(): ReactElement {
+export function ScenariosPopover({ className }: { className?: string }): ReactElement {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="link" size="xs" className="h-auto px-0 text-xs text-muted-foreground hover:text-foreground">
+        <Button variant="ghost" size="xs" className={cn('-mx-1 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground', className)}>
+          <ChartNoAxesColumn data-icon="inline-start" />
           Сценарии
-          <ChevronDown data-icon="inline-end" />
+          <ChevronDown data-icon="inline-end" className="transition-transform duration-200 group-aria-expanded/button:rotate-180" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[420px] max-w-[calc(100vw-2rem)] gap-2 p-0">
+      <PopoverContent align="start" collisionPadding={16} className="w-110 max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0">
         {open && <ScenariosBody />}
       </PopoverContent>
     </Popover>

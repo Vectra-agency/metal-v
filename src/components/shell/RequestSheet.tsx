@@ -1,7 +1,10 @@
 // Панель «Заявка и документы» (ui-spec §2.14): ход расчёта, заявка клиента, документы, строки заявки без чертежа,
 // журнал загрузки. Открывается на нужном разделе (пилюли этапов, «Подробнее» в уведомлениях, меню «Ещё»).
+// Разделы отделены воздухом, а не линиями; списки — на мягкой подложке.
 import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
+import { FileText } from 'lucide-react';
 import { cn } from '@/lib/utils.ts';
+import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible.tsx';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet.tsx';
@@ -9,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea.tsx';
 import { ChevronDown, Plus, Trash2 } from '@/components/common/icons.ts';
 import { isEditable } from '@/components/common/dom.ts';
 import { AI_LIMITS } from '@/core/ai.ts';
-import { hhmm, n0 } from '@/format.ts';
+import { hhmm, n0, NBSP } from '@/format.ts';
 import type { JournalEntry } from '@/order.ts';
 import { desigKey } from '@/pdfImport.ts';
 import { closeSheet, openDialog, removeDocument } from '@/store/actions.ts';
@@ -19,15 +22,25 @@ import type { RequestSection } from '@/store/types.ts';
 import { JournalIcon, RequestCounter } from './EmptyScreen.tsx';
 import { StageList } from './StageList.tsx';
 
-function Section({ id, title, children, className }: { id: RequestSection; title: ReactNode; children: ReactNode; className?: string }): ReactElement {
+function Section({ id, title, count, children, className }: { id: RequestSection; title: string; count?: number; children: ReactNode; className?: string }): ReactElement {
   return (
-    <section id={`request-${id}`} aria-labelledby={`request-${id}-title`} className={cn('scroll-mt-2 border-b py-4 last:border-b-0', className)}>
-      <h3 id={`request-${id}-title`} tabIndex={-1} className="mb-2 text-sm font-semibold outline-none">
+    <section id={`request-${id}`} aria-labelledby={`request-${id}-title`} className={cn('scroll-mt-2 pt-6 first:pt-5', className)}>
+      <h3 id={`request-${id}-title`} tabIndex={-1} className="mb-3 flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] outline-none">
         {title}
+        {count != null && (
+          <Badge variant="secondary" className="h-5 min-w-5 px-1.5 tabular-nums">
+            {count}
+          </Badge>
+        )}
       </h3>
       {children}
     </section>
   );
+}
+
+/** Пустой раздел — одна строка пояснения в пунктирной рамке */
+function Blank({ children }: { children: ReactNode }): ReactElement {
+  return <p className="rounded-lg border border-dashed px-3 py-2.5 text-[0.8125rem] text-muted-foreground">{children}</p>;
 }
 
 function RequestEditor(): ReactElement {
@@ -57,29 +70,33 @@ function RequestEditor(): ReactElement {
 
 function Documents(): ReactElement {
   const docs = useStore((s) => s.order.documents ?? []);
-  if (!docs.length) return <p className="text-muted-foreground">Документов нет — тексты .txt и листы PDF без чертежа попадут сюда.</p>;
+  if (!docs.length) return <Blank>Документов нет — тексты .txt и листы PDF без чертежа попадут сюда.</Blank>;
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1.5">
       {docs.map((d) => (
         <Collapsible key={d.fileName} asChild>
-          <li className="rounded-lg border">
-            <div className="flex items-center gap-2 py-1 pr-1 pl-3">
+          <li className="rounded-lg bg-surface ring-1 ring-foreground/[0.04] ring-inset">
+            <div className="flex items-center gap-2 py-1.5 pr-1.5 pl-3">
+              <FileText aria-hidden className="size-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate" title={d.fileName}>
                 {d.fileName} <span className="text-muted-foreground tabular-nums">· {n0(d.text.length)} симв.</span>
               </span>
               <CollapsibleTrigger asChild>
                 <Button variant="ghost" size="xs" className="group/doc">
-                  Показать
+                  <span className="group-data-[state=open]/doc:hidden">Показать</span>
+                  <span className="hidden group-data-[state=open]/doc:inline">Скрыть</span>
                   <ChevronDown data-icon="inline-end" className="transition-transform group-data-[state=open]/doc:rotate-180" />
                 </Button>
               </CollapsibleTrigger>
-              <Button variant="ghost" size="xs" onClick={() => removeDocument(d.fileName)}>
+              <Button variant="ghost" size="xs" onClick={() => removeDocument(d.fileName)} className="max-sm:size-7 max-sm:px-0">
                 <Trash2 data-icon="inline-start" />
-                Убрать из заказа
+                <span className="max-sm:sr-only">Убрать из заказа</span>
               </Button>
             </div>
             <CollapsibleContent>
-              <pre className="mx-3 mb-3 max-h-64 overflow-auto rounded-md bg-muted p-2 font-sans text-xs whitespace-pre-wrap">{d.text}</pre>
+              <pre className="mx-1.5 mb-1.5 max-h-64 overflow-auto rounded-md bg-card p-2.5 font-sans text-xs leading-relaxed whitespace-pre-wrap ring-1 ring-foreground/[0.06]">
+                {d.text}
+              </pre>
             </CollapsibleContent>
           </li>
         </Collapsible>
@@ -100,11 +117,16 @@ function useMissingLines() {
 
 function Missing({ lines }: { lines: ReturnType<typeof useMissingLines> }): ReactElement {
   return (
-    <ul className="flex flex-col gap-1">
+    <ul className="flex flex-col gap-1 rounded-lg bg-surface p-1.5 ring-1 ring-foreground/[0.04] ring-inset">
       {lines.map((l, i) => (
-        <li key={`${l.designation}-${i}`} className="flex items-center gap-2">
+        <li key={`${l.designation}-${i}`} className="flex items-center gap-2 rounded-md py-1 pr-0.5 pl-1.5">
           <span className="min-w-0 flex-1 truncate tabular-nums">
-            {l.designation} — {l.qty} шт
+            <span className="font-medium">{l.designation}</span>
+            <span className="text-muted-foreground">
+              {' '}
+              — {l.qty}
+              {NBSP}шт
+            </span>
           </span>
           <Button variant="outline" size="xs" onClick={() => openDialog({ kind: 'manual', prefill: { name: l.designation, qty: l.qty } })}>
             <Plus data-icon="inline-start" />
@@ -128,12 +150,12 @@ function Journal(): ReactElement {
     }
     return groups.reverse().flat();
   }, [journal]);
-  if (!rows.length) return <p className="text-muted-foreground">Пока пусто</p>;
+  if (!rows.length) return <Blank>Пока пусто</Blank>;
   return (
-    <ol className="flex flex-col gap-1 text-[13px]">
+    <ol className="flex flex-col gap-1.5 rounded-lg bg-surface px-3 py-2.5 text-[0.8125rem] ring-1 ring-foreground/[0.04] ring-inset">
       {rows.map((e, i) => (
         <li key={i} className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-start gap-2">
-          <time dateTime={e.at} className="text-muted-foreground tabular-nums">
+          <time dateTime={e.at} className="text-muted-foreground/80 tabular-nums">
             {hhmm(e.at)}
           </time>
           <JournalIcon level={e.level} />
@@ -159,18 +181,18 @@ function RequestSheetBody({ section }: { section?: RequestSection }): ReactEleme
     return () => clearTimeout(t);
   }, [section]);
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+    <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6">
       <Section id="stages" title="Ход расчёта">
         <StageList actions />
       </Section>
       <Section id="request" title="Заявка клиента">
         <RequestEditor />
       </Section>
-      <Section id="documents" title={`Документы (${docs})`}>
+      <Section id="documents" title="Документы" count={docs}>
         <Documents />
       </Section>
       {missing.length > 0 && (
-        <Section id="missing" title={`В заявке без чертежа (${missing.length})`}>
+        <Section id="missing" title="В заявке без чертежа" count={missing.length}>
           <Missing lines={missing} />
         </Section>
       )}
@@ -216,11 +238,11 @@ export function RequestSheet(): ReactElement | null {
           el.focus({ preventScroll: true });
         }}
       >
-        <SheetHeader className="border-b pr-12">
-          <SheetTitle tabIndex={-1} className="outline-none">
+        <SheetHeader className="gap-1 border-b px-5 pt-5 pr-12 pb-4">
+          <SheetTitle tabIndex={-1} className="text-lg tracking-[-0.015em] outline-none">
             Заявка и документы
           </SheetTitle>
-          <SheetDescription>Ход расчёта, заявка клиента, документы и журнал загрузки</SheetDescription>
+          <SheetDescription className="text-[0.8125rem]">Ход расчёта, заявка клиента, документы и журнал загрузки</SheetDescription>
         </SheetHeader>
         <RequestSheetBody key={sheet.section ?? 'stages'} section={sheet.section} />
       </SheetContent>

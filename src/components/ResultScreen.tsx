@@ -1,7 +1,7 @@
 // Экран результата: итог заказа, анализ ИИ, история (сохранён ли заказ, счёт цеха) и вкладки (позиции, металл и раскрой, цены mc.ru, для клиента).
 // Полоса вкладок липкая (под шапкой и полосой итогов); на вкладке «Позиции» во второй строке — поиск и фильтры.
+// Высоты полосы (44 px) и строки поиска (40 px) заложены в высоту таблицы позиций и липкой панели «Для клиента» — не менять.
 import type { ReactElement } from 'react';
-import { Badge } from '@/components/ui/badge.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { TriangleAlert } from '@/components/common/icons.ts';
@@ -44,16 +44,22 @@ export function ResultScreen(): ReactElement {
       <AiCard />
       <HistoryStrip />
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabId)} className="gap-0">
-        <div className="sticky top-[calc(var(--header-h)+var(--strip-h))] z-20 -mx-4 bg-background/95 px-4 backdrop-blur lg:-mx-6 lg:px-6">
-          <div className="flex h-11 items-end border-b max-sm:hidden">
-            <TabsList variant="line" aria-label="Разделы расчёта" className="gap-2">
+        {/* матовая подложка: таблица уходит под полосу, не смешиваясь с подписями */}
+        <div className="sticky top-[calc(var(--header-h)+var(--strip-h))] z-20 -mx-4 bg-background/85 px-4 backdrop-blur-xl backdrop-saturate-150 lg:-mx-6 lg:px-6">
+          <div className="flex h-11 items-end border-b border-border/80 max-sm:hidden">
+            <TabsList variant="line" aria-label="Разделы расчёта" className="gap-1 p-0 group-data-horizontal/tabs:h-full">
               {tabs.map((t) => (
-                <TabsTrigger key={t.id} value={t.id} className="px-2.5">
+                <TabsTrigger
+                  key={t.id}
+                  value={t.id}
+                  // подчёркивание выбранной вкладки — поверх нижней линии полосы; у невыбранной при наведении — бледное
+                  className="group/tab h-full flex-none gap-2 px-3 group-data-horizontal/tabs:after:-bottom-px data-[state=inactive]:hover:after:opacity-20"
+                >
                   {t.label}
                   {t.count != null && (
-                    <Badge variant="secondary" className="h-5 min-w-5 px-1.5 tabular-nums">
+                    <span className="inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-foreground/6 px-1.5 text-[11px] font-medium text-muted-foreground tabular-nums transition-colors group-data-[state=active]/tab:bg-foreground group-data-[state=active]/tab:text-background">
                       {t.count}
-                    </Badge>
+                    </span>
                   )}
                   {t.warn && (
                     <>
@@ -66,9 +72,9 @@ export function ResultScreen(): ReactElement {
             </TabsList>
           </div>
           {/* телефон: вкладки — списком */}
-          <div className="flex h-11 items-center border-b sm:hidden">
+          <div className="flex h-11 items-center border-b border-border/80 sm:hidden">
             <Select value={tab} onValueChange={(v) => setTab(v as TabId)}>
-              <SelectTrigger aria-label="Раздел расчёта" className="w-full">
+              <SelectTrigger aria-label="Раздел расчёта" className="h-9 w-full font-medium">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper">
@@ -83,7 +89,7 @@ export function ResultScreen(): ReactElement {
             </Select>
           </div>
           {tab === 'positions' && (
-            <div className="flex h-10 items-center gap-2 border-b">
+            <div className="flex h-10 items-center gap-2 border-b border-border/80">
               <PositionsToolbar />
             </div>
           )}

@@ -1,28 +1,29 @@
 // Экран «Задачи и доработки» (/tasks): канбан-доска на всю высоту окна. Карточки перетаскиваются мышью между
 // колонками и внутри колонки; с клавиатуры и на телефоне колонка меняется в карточке задачи.
 // Доска общая для всех, кто вошёл: перечитывается раз в 15 с и при возврате во вкладку.
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactElement } from 'react';
-import { Bot, MessageCircleQuestionMark, MessageSquare, Paperclip, Plus } from 'lucide-react';
+// Пока колонки не помещаются (уже 1280 px), над доской — переключатель колонок: видно, где вы и сколько где задач.
+import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { Bot, Plus, SearchX, SquareKanban, TriangleAlert, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty.tsx';
 import { Input } from '@/components/ui/input.tsx';
+import { Kbd } from '@/components/ui/kbd.tsx';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
-import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary.tsx';
 import { Search } from '@/components/common/icons.ts';
 import { isEditable } from '@/components/common/dom.ts';
 import { cn } from '@/lib/utils.ts';
-import { ago, date, plural } from '@/format.ts';
-import { columnTasks, KIND_LABEL, STATUS_HINT, STATUS_LABEL, TASK_KINDS, TASK_STATUSES, type Task, type TaskStatus } from '@/core/tasks.ts';
-import { getTasks, moveTask, openTask, patchTasks, refreshBoard, useTasks, type TaskFilter } from '@/tasks/store.ts';
+import { columnTasks, KIND_LABEL, STATUS_LABEL, TASK_KINDS, TASK_STATUSES, type Task, type TaskStatus } from '@/core/tasks.ts';
+import { getTasks, patchTasks, refreshBoard, useTasks, type TaskFilter } from '@/tasks/store.ts';
 import { AgentDialog } from './AgentDialog.tsx';
+import { BoardSkeleton, Column, DONE_DAYS } from './BoardColumn.tsx';
 import { NameDialog } from './NameDialog.tsx';
 import { NewTaskDialog } from './NewTaskDialog.tsx';
 import { TaskSheet } from './TaskSheet.tsx';
-import { isAgentTask, KindBadge, Person, PriorityMark, useAgentNames } from './shared.tsx';
+import { KindIcon, Person, TaskStatusIcon, useAgentNames } from './shared.tsx';
 
 const POLL_MS = 15_000;
-const DONE_DAYS = 14;
-const MIME = 'application/x-metal-task';
 
 const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е');
 
@@ -35,258 +36,279 @@ function matches(t: Task, f: TaskFilter): boolean {
   return norm(`${t.title}\n${t.description}`).includes(q);
 }
 
-// ---------- карточка ----------
-
-function TaskCard({ t, agents, dragging, onDragStart, onDragEnd }: { t: Task; agents: Set<string>; dragging: boolean; onDragStart: (id: number) => void; onDragEnd: () => void }): ReactElement {
-  const agent = isAgentTask(t, agents);
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      draggable
-      data-card={t.id}
-      aria-label={`${t.title}, задача #${t.id}`}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(MIME, String(t.id));
-        e.dataTransfer.effectAllowed = 'move';
-        onDragStart(t.id);
-      }}
-      onDragEnd={onDragEnd}
-      onClick={() => openTask(t.id)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          openTask(t.id);
-        }
-      }}
-      className={cn(
-        'group flex cursor-grab flex-col gap-1.5 rounded-lg border bg-card p-2.5 text-left shadow-xs transition outline-none select-none',
-        'hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:cursor-grabbing',
-        dragging && 'opacity-40',
-        t.question && 'border-warn/50',
-      )}
-    >
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="font-medium tabular-nums">#{t.id}</span>
-        <KindBadge kind={t.kind} />
-        <PriorityMark priority={t.priority} className="ms-auto" />
-      </div>
-      <div className="line-clamp-4 text-sm leading-snug font-medium">{t.title}</div>
-      {t.question && (
-        <span className="inline-flex w-fit items-center gap-1 rounded-md bg-warn-soft px-1.5 py-0.5 text-xs font-medium text-warn">
-          <MessageCircleQuestionMark aria-hidden className="size-3.5" />
-          Агент ждёт ответа
-        </span>
-      )}
-      <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-        {t.assignee ? (
-          <span className="flex min-w-0 items-center gap-1" title={`Исполнитель: ${t.assignee}`}>
-            <Person name={t.assignee} agent={agent} />
-            <span className={cn('truncate', agent && t.status === 'doing' && 'text-ai')}>{t.assignee}</span>
-          </span>
-        ) : (
-          <span className="truncate" title={`Автор: ${t.author}`}>
-            от {t.author}
-          </span>
-        )}
-        {t.comments.length > 0 && (
-          <span className="inline-flex shrink-0 items-center gap-0.5" title={`${t.comments.length} ${plural(t.comments.length, 'комментарий', 'комментария', 'комментариев')}`}>
-            <MessageSquare aria-hidden className="size-3.5" />
-            {t.comments.length}
-          </span>
-        )}
-        {t.files.length > 0 && (
-          <span className="inline-flex shrink-0 items-center gap-0.5" title={`${t.files.length} ${plural(t.files.length, 'вложение', 'вложения', 'вложений')}`}>
-            <Paperclip aria-hidden className="size-3.5" />
-            {t.files.length}
-          </span>
-        )}
-        <span className="ms-auto shrink-0 whitespace-nowrap" title={`Изменена ${date(t.updatedAt)}`}>
-          {ago(t.updatedAt)}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-// ---------- колонка ----------
-
-interface ColumnProps {
+interface Col {
   status: TaskStatus;
-  all: Task[]; // вся колонка (для места при переносе)
-  shown: Task[]; // после фильтров
+  all: Task[];
+  shown: Task[];
   hiddenDone: number;
-  agents: Set<string>;
-  dragId: number | null;
-  setDragId: (id: number | null) => void;
 }
-
-function Column({ status, all, shown, hiddenDone, agents, dragId, setDragId }: ColumnProps): ReactElement {
-  const [drop, setDrop] = useState<number | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const visible = shown.filter((t) => t.id !== dragId);
-
-  /** Место среди видимых карточек под курсором */
-  const visibleIndexAt = (y: number): number => {
-    let i = 0;
-    for (const el of listRef.current?.querySelectorAll<HTMLElement>('[data-card]') ?? []) {
-      if (el.dataset.card === String(dragId)) continue;
-      const r = el.getBoundingClientRect();
-      if (y > r.top + r.height / 2) i++;
-      else break;
-    }
-    return i;
-  };
-  /** Видимое место → задача, перед которой встать (часть карточек может быть скрыта фильтром); null — в конец */
-  const beforeAt = (vi: number, moved: number): number | null => {
-    if (vi < visible.length) return visible[vi].id;
-    if (!visible.length) return null;
-    const full = all.filter((t) => t.id !== moved);
-    return full[full.findIndex((t) => t.id === visible[visible.length - 1].id) + 1]?.id ?? null;
-  };
-  const isTaskDrag = (e: DragEvent) => e.dataTransfer.types.includes(MIME);
-
-  return (
-    <section
-      aria-labelledby={`col-${status}`}
-      className={cn(
-        'flex max-h-full w-[min(85vw,19rem)] shrink-0 snap-start flex-col rounded-xl bg-muted/60 xl:w-auto xl:min-w-0 xl:flex-1',
-        drop != null && 'ring-2 ring-ring/40',
-      )}
-      onDragOver={(e) => {
-        if (!isTaskDrag(e)) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = 'move';
-        const i = visibleIndexAt(e.clientY);
-        if (i !== drop) setDrop(i);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null);
-      }}
-      onDrop={(e) => {
-        if (!isTaskDrag(e)) return;
-        e.preventDefault();
-        const id = Number(e.dataTransfer.getData(MIME));
-        const vi = visibleIndexAt(e.clientY);
-        setDrop(null);
-        setDragId(null);
-        if (id) moveTask(id, status, beforeAt(vi, id));
-      }}
-    >
-      <header className="flex min-h-11 items-center gap-2 px-3 pt-2 pb-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <h2 id={`col-${status}`} className="cursor-default text-sm font-semibold" tabIndex={0}>
-              {STATUS_LABEL[status]}
-            </h2>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-64">{STATUS_HINT[status]}</TooltipContent>
-        </Tooltip>
-        <span className="text-xs text-muted-foreground tabular-nums">{shown.length}</span>
-        {status !== 'done' && (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            className="ms-auto"
-            aria-label={`Новая задача в «${STATUS_LABEL[status]}»`}
-            title={`Новая задача в «${STATUS_LABEL[status]}»`}
-            onClick={() => patchTasks({ creating: { status } })}
-          >
-            <Plus />
-          </Button>
-        )}
-      </header>
-      <div ref={listRef} className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-        {shown.map((t, i) => {
-          const before = drop != null && visible.indexOf(t) === drop && t.id !== dragId;
-          return (
-            <div key={t.id} className="flex flex-col gap-2">
-              {before && <DropLine />}
-              <TaskCard t={t} agents={agents} dragging={t.id === dragId} onDragStart={setDragId} onDragEnd={() => (setDragId(null), setDrop(null))} />
-              {i === shown.length - 1 && drop === visible.length && <DropLine />}
-            </div>
-          );
-        })}
-        {!shown.length && (drop != null ? <DropLine /> : <p className="px-1 py-3 text-center text-xs text-muted-foreground">{status === 'todo' ? 'Перетащите сюда то, что можно делать' : 'Пусто'}</p>)}
-        {status === 'done' && hiddenDone > 0 && (
-          <Button size="xs" variant="ghost" className="self-center text-muted-foreground" onClick={() => patchTasks({ allDone: true })}>
-            Показать старше {DONE_DAYS} дней: {hiddenDone}
-          </Button>
-        )}
-      </div>
-    </section>
-  );
-}
-
-const DropLine = () => <div aria-hidden className="h-1 shrink-0 rounded-full bg-ring" />;
 
 // ---------- панель фильтров ----------
+
+const setFilter = (p: Partial<TaskFilter>) => patchTasks({ filter: { ...getTasks().filter, ...p } });
+const resetFilter = () => setFilter({ q: '', kind: 'all', person: '' });
+
+// выбранный фильтр заметен: рамка темнее, подпись плотнее (у поиска и так виден текст)
+const ACTIVE_FILTER = 'border-foreground/35 font-medium dark:border-foreground/30';
 
 function Toolbar({ total, shown }: { total: number; shown: number }): ReactElement {
   const f = useTasks((s) => s.filter);
   const me = useTasks((s) => s.me);
   const people = useTasks((s) => s.board?.people);
-  const set = (p: Partial<TaskFilter>) => patchTasks({ filter: { ...getTasks().filter, ...p } });
   const filtered = !!(f.q.trim() || f.kind !== 'all' || f.person);
   const names = useMemo(() => [...new Set([...(me ? [me] : []), ...(people ?? [])])], [me, people]);
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pt-3 pb-2 lg:px-6">
-      <div className="me-auto flex items-baseline gap-2">
-        <h1 className="text-base font-semibold">Задачи и доработки</h1>
-        <span className="text-sm text-muted-foreground tabular-nums">{filtered ? `${shown} из ${total}` : total}</span>
-      </div>
-      <div className="relative w-full sm:w-56">
+      <div className="relative order-1 min-w-0 flex-1 sm:w-52 sm:flex-none lg:w-64">
         <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id="tasks-search"
           type="search"
           value={f.q}
-          onChange={(e) => set({ q: e.target.value })}
+          onChange={(e) => setFilter({ q: e.target.value })}
           placeholder="Поиск или #номер"
           aria-label="Поиск задач"
-          className="h-8 ps-8"
+          // свой крестик вместо синего системного; Esc в поле по-прежнему очищает
+          className="peer h-8 ps-8 pe-8 pointer-coarse:h-9 [&::-webkit-search-cancel-button]:hidden"
         />
+        {f.q ? (
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground pointer-coarse:size-7"
+            aria-label="Очистить поиск"
+            onClick={() => {
+              setFilter({ q: '' });
+              document.getElementById('tasks-search')?.focus();
+            }}
+          >
+            <X />
+          </Button>
+        ) : (
+          <Kbd aria-hidden className="absolute top-1/2 right-2 -translate-y-1/2 peer-focus-visible:hidden pointer-coarse:hidden">
+            /
+          </Kbd>
+        )}
       </div>
-      <Select value={f.kind} onValueChange={(v) => set({ kind: v as TaskFilter['kind'] })}>
-        <SelectTrigger size="sm" aria-label="Тип задач" className="w-36">
+
+      {/* на телефоне фильтры — второй строкой */}
+      <div aria-hidden className="order-3 h-0 basis-full sm:hidden" />
+
+      <Select value={f.kind} onValueChange={(v) => setFilter({ kind: v as TaskFilter['kind'] })}>
+        <SelectTrigger size="sm" aria-label="Тип задач" className={cn('order-3 min-w-0 flex-1 sm:order-2 sm:w-36 sm:flex-none pointer-coarse:h-9', f.kind !== 'all' && ACTIVE_FILTER)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
           <SelectItem value="all">Все типы</SelectItem>
+          <SelectSeparator />
           {TASK_KINDS.map((k) => (
             <SelectItem key={k} value={k}>
+              <KindIcon kind={k} className="size-3.5" />
               {KIND_LABEL[k]}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      <Select value={f.person || '*'} onValueChange={(v) => set({ person: v === '*' ? '' : v })}>
-        <SelectTrigger size="sm" aria-label="Чьи задачи" className="w-40">
+      <Select value={f.person || '*'} onValueChange={(v) => setFilter({ person: v === '*' ? '' : v })}>
+        <SelectTrigger size="sm" aria-label="Чьи задачи" className={cn('order-3 min-w-0 flex-1 sm:order-2 sm:w-44 sm:flex-none pointer-coarse:h-9', f.person && ACTIVE_FILTER)}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          <SelectItem value="*">Все люди</SelectItem>
+          <SelectItem value="*">
+            <Users aria-hidden className="size-3.5 text-muted-foreground" />
+            Все люди
+          </SelectItem>
           {names.length > 0 && <SelectSeparator />}
           {names.map((n) => (
             <SelectItem key={n} value={n}>
+              <Person name={n} size="xs" decorative />
               {n === me ? `Мои (${n})` : n}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
+
       {filtered && (
-        <Button size="sm" variant="ghost" onClick={() => set({ q: '', kind: 'all', person: '' })}>
-          Сбросить
-        </Button>
+        <div className="order-4 flex items-center gap-1 text-xs text-muted-foreground sm:order-2">
+          <span className="ps-1 tabular-nums" aria-live="polite">
+            {shown} из {total}
+          </span>
+          <Button size="sm" variant="ghost" className="pointer-coarse:h-9" onClick={resetFilter}>
+            Сбросить
+          </Button>
+        </div>
       )}
-      <Button size="sm" variant="outline" onClick={() => patchTasks({ agentHelp: true })}>
-        <Bot data-icon="inline-start" />
-        ИИ-агенты
-      </Button>
-      <Button size="sm" onClick={() => patchTasks({ creating: { status: 'backlog' } })}>
-        <Plus data-icon="inline-start" />
-        Новая задача
-      </Button>
+
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button size="sm" variant="outline" className="order-3 sm:order-2 sm:ms-auto max-lg:px-2 pointer-coarse:h-9 pointer-coarse:min-w-9" onClick={() => patchTasks({ agentHelp: true })}>
+            <Bot data-icon="inline-start" />
+            <span className="max-lg:sr-only">ИИ-агенты</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Как подключить ИИ-агента к доске</TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button size="sm" className="order-2 sm:order-3 max-sm:px-2 pointer-coarse:h-9 pointer-coarse:min-w-9" onClick={() => patchTasks({ creating: { status: 'backlog' } })}>
+            <Plus data-icon="inline-start" />
+            <span className="max-sm:sr-only">Новая задача</span>
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          Новая задача <Kbd>N</Kbd>
+        </TooltipContent>
+      </Tooltip>
+    </div>
+  );
+}
+
+// ---------- переключатель колонок (узкий экран) ----------
+
+function ColumnTabs({ cols, inView, onPick }: { cols: Col[]; inView: ReadonlySet<TaskStatus>; onPick: (s: TaskStatus) => void }): ReactElement {
+  const ref = useRef<HTMLElement>(null);
+  // текущая колонка ушла за край полосы (телефон) — подвинуть полосу, чтобы её было видно
+  useEffect(() => {
+    const nav = ref.current;
+    const el = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (!nav || !el || nav.scrollWidth <= nav.clientWidth) return;
+    const l = el.offsetLeft - 16;
+    const r = el.offsetLeft + el.offsetWidth + 16;
+    if (l < nav.scrollLeft) nav.scrollTo({ left: l, behavior: 'smooth' });
+    else if (r > nav.scrollLeft + nav.clientWidth) nav.scrollTo({ left: r - nav.clientWidth, behavior: 'smooth' });
+  }, [inView]);
+  return (
+    <nav ref={ref} aria-label="Колонки доски" className="relative flex shrink-0 gap-1 overflow-x-auto px-4 pb-2 scrollbar-none lg:px-6 xl:hidden">
+      {cols.map((c) => {
+        const on = inView.has(c.status);
+        return (
+          <button
+            key={c.status}
+            type="button"
+            aria-current={on ? 'true' : undefined}
+            onClick={() => onPick(c.status)}
+            className={cn(
+              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-9',
+              on ? 'bg-card text-foreground shadow-xs ring-1 ring-foreground/8' : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground',
+            )}
+          >
+            <TaskStatusIcon status={c.status} />
+            {STATUS_LABEL[c.status]}
+            <span className="text-xs text-muted-foreground tabular-nums">{c.shown.length}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Какие колонки сейчас видны в прокручиваемой вбок доске (видна хотя бы на 60 %) */
+function useColumnsInView(root: HTMLDivElement | null): ReadonlySet<TaskStatus> {
+  const [inView, setInView] = useState<ReadonlySet<TaskStatus>>(() => new Set<TaskStatus>(['backlog']));
+  useEffect(() => {
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(
+      (entries) =>
+        setInView((prev) => {
+          const next = new Set(prev);
+          for (const e of entries) {
+            const s = (e.target as HTMLElement).dataset.column as TaskStatus;
+            if (e.intersectionRatio >= 0.6) next.add(s);
+            else next.delete(s);
+          }
+          return next;
+        }),
+      { root, threshold: [0, 0.6, 1] },
+    );
+    root.querySelectorAll('[data-column]').forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [root]);
+  return inView;
+}
+
+// ---------- пустые состояния ----------
+
+function BoardEmpty(): ReactElement {
+  return (
+    <div className="relative flex flex-1 items-center justify-center overflow-hidden px-4 pb-10">
+      <div aria-hidden className="absolute inset-0 bg-dots [mask-image:radial-gradient(ellipse_at_center,#000_20%,transparent_70%)]" />
+      <Empty className="relative max-w-xl animate-fade-up gap-5">
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="size-11 rounded-xl bg-card shadow-sm ring-1 ring-foreground/8 [&_svg:not([class*='size-'])]:size-5">
+            <SquareKanban />
+          </EmptyMedia>
+          <EmptyTitle className="text-base font-semibold">Задач пока нет</EmptyTitle>
+          <EmptyDescription>Заведите первую: ошибку, доработку или идею. Из «К работе» задачи берут и люди, и ИИ-агенты.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row justify-center gap-2">
+          <Button onClick={() => patchTasks({ creating: { status: 'backlog' } })}>
+            <Plus data-icon="inline-start" />
+            Новая задача
+          </Button>
+          <Button variant="outline" onClick={() => patchTasks({ agentHelp: true })}>
+            <Bot data-icon="inline-start" />
+            ИИ-агенты
+          </Button>
+        </EmptyContent>
+        {/* путь задачи по доске */}
+        <ol aria-label="Колонки доски" className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 pt-2 text-xs text-muted-foreground">
+          {TASK_STATUSES.map((s, i) => (
+            <li key={s} className="flex items-center gap-1.5">
+              {i > 0 && (
+                <span aria-hidden className="text-foreground/25 max-sm:hidden">
+                  →
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-card px-2 py-1 shadow-2xs ring-1 ring-foreground/8">
+                <TaskStatusIcon status={s} className="size-3" />
+                {STATUS_LABEL[s]}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Empty>
+    </div>
+  );
+}
+
+function NothingFound(): ReactElement {
+  return (
+    <div className="flex flex-1 items-start justify-center px-4 pt-16">
+      <Empty className="max-w-sm animate-fade-up">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <SearchX />
+          </EmptyMedia>
+          <EmptyTitle>Ничего не найдено</EmptyTitle>
+          <EmptyDescription>Под поиск и фильтры не подходит ни одна задача.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={resetFilter}>
+            Сбросить фильтры
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </div>
+  );
+}
+
+function LoadFailed({ error }: { error: string }): ReactElement {
+  return (
+    <div role="alert" className="flex flex-1 items-start justify-center px-4 pt-16">
+      <Empty className="max-w-sm animate-fade-up">
+        <EmptyHeader>
+          <EmptyMedia variant="icon" className="bg-danger-soft text-danger">
+            <TriangleAlert />
+          </EmptyMedia>
+          <EmptyTitle>Не удалось загрузить доску</EmptyTitle>
+          <EmptyDescription>{error}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={() => void refreshBoard(true)}>
+            Повторить
+          </Button>
+        </EmptyContent>
+      </Empty>
     </div>
   );
 }
@@ -353,6 +375,9 @@ export function TasksScreen(): ReactElement {
   const allDone = useTasks((s) => s.allDone);
   const agents = useAgentNames();
   const [dragId, setDragId] = useState<number | null>(null);
+  // доска, прокручиваемая вбок: состояние, а не ref — по ней следим, какие колонки видны
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const inView = useColumnsInView(scroller);
   useBoardSync();
   useSwallowFileDrops();
   useBoardKeys();
@@ -365,7 +390,7 @@ export function TasksScreen(): ReactElement {
     };
   }, []);
 
-  const cols = useMemo(() => {
+  const cols = useMemo<Col[]>(() => {
     const tasks = board?.tasks ?? [];
     const since = new Date(Date.now() - DONE_DAYS * 864e5).toISOString();
     return TASK_STATUSES.map((status) => {
@@ -381,32 +406,50 @@ export function TasksScreen(): ReactElement {
     });
   }, [board, filter, allDone]);
 
-  // доска — relative: подписи sr-only (position: absolute) в дальних колонках иначе отсчитываются от окна
-  // и на телефоне раздвигают страницу вбок
   const total = board?.tasks.length ?? 0;
   const shown = cols.reduce((n, c) => n + c.shown.length + c.hiddenDone, 0);
+  const filtered = !!(filter.q.trim() || filter.kind !== 'all' || filter.person);
+  const pick = (s: TaskStatus) => scroller?.querySelector(`[data-column="${s}"]`)?.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
 
-  return (
-    <main className="flex min-h-0 flex-1 flex-col">
-      <Toolbar total={total} shown={shown} />
-      {error && (
-        <p role="alert" className="mx-4 mb-2 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger lg:mx-6">
-          {board ? `Не удалось обновить доску: ${error}. Показана последняя загруженная версия.` : `Не удалось загрузить доску: ${error}`}
-        </p>
-      )}
-      {!board && loading ? (
-        <div className="flex gap-3 px-4 lg:px-6" aria-busy="true" aria-label="Загрузка доски">
-          {TASK_STATUSES.map((s) => (
-            <Skeleton key={s} className="h-64 w-[min(85vw,19rem)] shrink-0 xl:flex-1" />
-          ))}
-        </div>
-      ) : (
-        <div className="relative flex min-h-0 flex-1 snap-x gap-3 overflow-x-auto px-4 pb-4 lg:px-6" onDragEnd={() => setDragId(null)}>
+  let body: ReactElement;
+  if (!board && loading) body = <BoardSkeleton />;
+  else if (!board && error) body = <LoadFailed error={error} />;
+  else if (!board) body = <BoardSkeleton />; // до первого запроса — не мигаем пустыми колонками
+  else if (!total) body = <BoardEmpty />;
+  else if (filtered && !shown) body = <NothingFound />;
+  else
+    body = (
+      <>
+        <ColumnTabs cols={cols} inView={inView} onPick={pick} />
+        {/* доска — relative: подписи sr-only (position: absolute) в дальних колонках иначе отсчитываются от окна
+            и на телефоне раздвигают страницу вбок */}
+        <div
+          ref={setScroller}
+          className="relative flex min-h-0 flex-1 snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-4 max-sm:snap-mandatory lg:scroll-px-6 lg:px-6 xl:gap-4"
+          onDragEnd={() => setDragId(null)}
+        >
           {cols.map((c) => (
             <Column key={c.status} {...c} agents={agents} dragId={dragId} setDragId={setDragId} />
           ))}
         </div>
+      </>
+    );
+
+  return (
+    <main className="flex min-h-0 flex-1 flex-col">
+      <Toolbar total={total} shown={shown} />
+      {error && board && (
+        <div role="alert" className="mx-4 mb-2 flex animate-fade-up items-center gap-2.5 rounded-lg bg-danger-soft py-1.5 ps-3 pe-1.5 text-sm text-danger ring-1 ring-danger/20 ring-inset lg:mx-6">
+          <TriangleAlert aria-hidden className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1">Не удалось обновить доску: {error}. Показана последняя загруженная версия.</span>
+          <Button size="xs" variant="ghost" className="shrink-0 text-danger hover:bg-danger/10 hover:text-danger pointer-coarse:h-9" onClick={() => void refreshBoard(true)}>
+            Повторить
+          </Button>
+        </div>
       )}
+      <ErrorBoundary scope="panel" label="Доска задач">
+        {body}
+      </ErrorBoundary>
       <TaskSheet />
       <NewTaskDialog />
       <NameDialog />

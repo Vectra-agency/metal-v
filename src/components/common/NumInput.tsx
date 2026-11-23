@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils.ts';
 import { Input } from '@/components/ui/input.tsx';
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group.tsx';
 import { focusNav } from './dom.ts';
-import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, useGuessedDescription } from './guessed.tsx';
+import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, QUIET_CLASS, useGuessedDescription } from './guessed.tsx';
 
 export interface NumInputProps {
   value: number;
@@ -20,6 +20,7 @@ export interface NumInputProps {
   className?: string; // ширина, например 'w-14'
   guessed?: boolean; // значение не найдено в файле
   ai?: boolean; // значение изменено ИИ
+  quiet?: boolean; // тихое поле таблицы: рамка и фон — при наведении на строку и в фокусе
   title?: string;
   disabled?: boolean;
   navCol?: string; // data-nav-col: Enter → то же поле в следующей строке
@@ -46,7 +47,7 @@ export function parseNum(text: string): number | null {
 
 export function NumInput(props: NumInputProps): ReactElement {
   const { value, onChange, min = 0, max, allowEmpty, placeholder, suffix, size = 'default', className } = props;
-  const { guessed, ai, title, disabled, navCol, navRow, onEnter } = props;
+  const { guessed, ai, quiet, title, disabled, navCol, navRow, onEnter } = props;
   // черновик только во время ввода; иначе показывается value (внешние изменения видны сразу)
   const [draft, setDraftState] = useState<string | null>(null);
   const draftRef = useRef<string | null>(null);
@@ -103,17 +104,18 @@ export function NumInput(props: NumInputProps): ReactElement {
   };
   // на сенсорном экране поле выше (≈ палец): h-9
   const textCls = cn('text-right tabular-nums pointer-coarse:h-9', sm && 'h-7 text-[13px] md:text-[13px]');
+  const calm = quiet && !guessed && !ai;
 
   // без единиц и без значка — обычное поле
   if (!suffix && !guessed) {
-    return <Input {...inputProps} className={cn(textCls, sm && 'rounded-[min(var(--radius-md),10px)] px-1.5', ai && AI_CLASS, className)} />;
+    return <Input {...inputProps} className={cn(textCls, sm && 'rounded-[min(var(--radius-md),10px)] px-1.5', calm && QUIET_CLASS, ai && AI_CLASS, className)} />;
   }
   return (
     <GuessedTooltip guessed={guessed}>
       <InputGroup
         data-slot="input-group" // иначе подсказка (asChild) подменит data-slot на tooltip-trigger
         data-disabled={disabled || undefined}
-        className={cn('pointer-coarse:h-9', sm && 'h-7 rounded-[min(var(--radius-md),10px)]', guessed && GUESSED_CLASS, ai && AI_CLASS, className)}
+        className={cn('pointer-coarse:h-9', sm && 'h-7 rounded-[min(var(--radius-md),10px)]', calm && QUIET_CLASS, guessed && GUESSED_CLASS, ai && AI_CLASS, className)}
       >
         {guessed && (
           <InputGroupAddon align="inline-start" className={cn(sm && 'pl-1.5')}>

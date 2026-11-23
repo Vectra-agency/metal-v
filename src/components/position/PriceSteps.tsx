@@ -1,23 +1,39 @@
-// «Как получилась цена за 1 шт»: металл (лист, раскрой, доля детали), резка, гибка, доп. работы и итог с наценкой.
+// «Как получилась цена за 1 шт»: металл (лист, раскрой, доля детали), резка, гибка, доп. работы — шаги с точкой
+// категории и суммой справа — и итог: себестоимость → цена клиенту за 1 шт → сумма за все штуки.
 import type { ReactElement, ReactNode } from 'react';
 import { CatDot, type CatKey } from '@/components/common/CostBar.tsx';
 import { Money } from '@/components/common/Money.tsx';
 import { getMaterial } from '@/core/materials.ts';
 import { CUT_GROUPS, fmtSheet, type GroupResult, type PosResult, type Settings } from '@/core/pricing.ts';
 import { kg, m as meters, n0, n1, n2, NBSP, pct, rub, rub0, thick } from '@/format.ts';
+import { cn } from '@/lib/utils.ts';
 import { dxfBlocked, type OrderPosition } from '@/order.ts';
 import type { QuoteLine } from '@/quote.ts';
+import { Section } from './Section.tsx';
 
+/** Шаг расчёта: точка категории на линии шагов, название и сумма за 1 шт, ниже — как она получилась */
 function Step({ cat, title, value, children }: { cat: CatKey; title: string; value: number; children: ReactNode }): ReactElement {
   return (
-    <li className="space-y-1">
-      <div className="flex items-baseline gap-2 font-medium">
-        <CatDot cat={cat} className="self-center" />
-        <span>{title}</span>
-        <Money value={value} className="ml-auto" />
+    <li className="relative pl-6">
+      {/* линия к следующему шагу */}
+      <span aria-hidden className="absolute top-5 -bottom-3 left-[3.5px] w-px bg-border" />
+      <CatDot cat={cat} className="absolute top-1.5 left-0 ring-2 ring-popover" />
+      <div className="flex items-baseline gap-3">
+        <span className="font-medium">{title}</span>
+        <Money value={value} className="ml-auto font-medium" />
       </div>
-      <div className="pl-4 text-[13px] leading-relaxed text-muted-foreground">{children}</div>
+      <div className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{children}</div>
     </li>
+  );
+}
+
+/** Строка итога: подпись слева, сумма справа */
+function TotalRow({ label, children, strong }: { label: ReactNode; children: ReactNode; strong?: boolean }): ReactElement {
+  return (
+    <div className={cn('flex items-baseline gap-3', strong ? 'pt-1.5 text-foreground' : 'text-muted-foreground')}>
+      <span className={cn('min-w-0', strong && 'font-medium')}>{label}</span>
+      <span className={cn('ml-auto text-foreground', strong ? 'numeric-display text-base font-semibold' : 'font-medium')}>{children}</span>
+    </div>
   );
 }
 
@@ -34,10 +50,7 @@ export interface PriceStepsProps {
 
 export function PriceSteps({ p, r, g, line, kop, settings, markupPct, unpriced }: PriceStepsProps): ReactElement {
   return (
-    <section aria-labelledby="steps-h" className="space-y-3">
-      <h3 id="steps-h" className="text-sm font-semibold">
-        Как получилась цена за 1 шт
-      </h3>
+    <Section headingId="steps-h" title="Как получилась цена за 1 шт">
       {p.disabled ? (
         <p className="text-sm text-muted-foreground">Позиция исключена из расчёта.</p>
       ) : unpriced && dxfBlocked(p) ? (
@@ -49,7 +62,7 @@ export function PriceSteps({ p, r, g, line, kop, settings, markupPct, unpriced }
       ) : (
         <Steps p={p} r={r} g={g} line={line} kop={kop} settings={settings} markupPct={markupPct} />
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -58,7 +71,7 @@ function Steps({ p, r, g, line, kop, settings, markupPct }: Omit<PriceStepsProps
   const setup = p.bends > 0 && settings.bendSetup > 0 ? settings.bendSetup / p.qty : 0;
   const o = g.chosen.offer;
   return (
-    <ol className="space-y-3 text-sm">
+    <ol className="space-y-4 text-sm">
       <Step cat="material" title="Металл" value={r.piece.material}>
         Группа «{mat.short} {thick(p.thickness)}»: {o.coil ? `рулон ${o.w}` : `лист ${fmtSheet(o.w, o.l)}`} по {n2(o.pricePerKg)}
         {NBSP}₽/кг <span className="opacity-80">({o.note})</span> → {n1(g.chosen.sheetKg)}
@@ -133,19 +146,34 @@ function Steps({ p, r, g, line, kop, settings, markupPct }: Omit<PriceStepsProps
       <Step cat="extras" title="Доп. работы" value={r.piece.extras}>
         {p.extras.length ? p.extras.map((e) => `${e.label || 'работа'} ${rub(e.perPiece)}`).join(' + ') : 'нет'}
       </Step>
-      <li className="border-t pt-3 font-medium">
-        {line?.price != null && line.sum != null ? (
-          <>
-            Себестоимость <Money value={r.piece.total} /> + наценка {n1(markupPct)}
-            {NBSP}% = <Money value={line.price} kop={kop} /> за шт × {p.qty}
-            {NBSP}шт = <Money value={line.sum} kop={kop} className="font-semibold" />
-          </>
-        ) : (
-          <>
-            Себестоимость <Money value={r.piece.total} /> за шт × {p.qty}
-            {NBSP}шт = <Money value={r.sum.total} />
-          </>
-        )}
+      {/* итог: конец линии шагов */}
+      <li className="relative pl-6">
+        <span aria-hidden className="absolute top-3 left-0 size-2 rounded-full bg-foreground ring-2 ring-popover" />
+        <div className="space-y-1 rounded-lg bg-surface px-3 py-2.5">
+          <TotalRow label="Себестоимость за 1 шт">
+            <Money value={r.piece.total} />
+          </TotalRow>
+          {line?.price != null && line.sum != null ? (
+            <>
+              <TotalRow
+                label={
+                  <>
+                    Цена клиенту за 1 шт <span className="whitespace-nowrap text-muted-foreground">· наценка {n1(markupPct)}{NBSP}%</span>
+                  </>
+                }
+              >
+                <Money value={line.price} kop={kop} />
+              </TotalRow>
+              <TotalRow strong label={`Сумма клиенту · ${n0(p.qty)}${NBSP}шт`}>
+                <Money value={line.sum} kop={kop} />
+              </TotalRow>
+            </>
+          ) : (
+            <TotalRow strong label={`Себестоимость · ${n0(p.qty)}${NBSP}шт`}>
+              <Money value={r.sum.total} />
+            </TotalRow>
+          )}
+        </div>
       </li>
     </ol>
   );

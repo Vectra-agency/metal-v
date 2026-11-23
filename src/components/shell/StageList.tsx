@@ -1,5 +1,6 @@
-// Список этапов расчёта (ui-spec §2.5): значок · этап · подробности · время. Один и тот же — на экране обработки
-// и в «Заявка и документы» → «Ход расчёта» (там с кнопками: обновить цены, отменить / запустить анализ ИИ).
+// Список этапов расчёта (ui-spec §2.5): шаги на вертикальной линии — узел состояния · этап и подробности · время.
+// Один и тот же — на экране обработки и в «Заявка и документы» → «Ход расчёта» (там с кнопками: обновить цены,
+// отменить / запустить анализ ИИ).
 // Итог «Расчёта» — живой (по текущим числам, не снимок конца запуска). До запуска в этой вкладке (заказ после
 // перезагрузки или «Вернуть») этапы выводятся из состояния, как пилюли в шапке (ui-spec §2.2.1).
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
@@ -7,8 +8,9 @@ import { cn } from '@/lib/utils.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Progress } from '@/components/ui/progress.tsx';
 import { Spinner } from '@/components/ui/spinner.tsx';
-import { Circle, CircleCheck, CircleMinus, CircleX, RefreshCw, Sparkles } from '@/components/common/icons.ts';
-import { dateDay, dateShort, hhmm, n1, plural, thick } from '@/format.ts';
+import { Check, RefreshCw, Sparkles, X } from '@/components/common/icons.ts';
+import { Minus } from 'lucide-react';
+import { dateDay, dateShort, hhmm, n1, NBSP, plural, thick } from '@/format.ts';
 import { calcDetail, STAGE_ORDER, type Stage, type StageId, type Stages, type StageStatus } from '@/pipeline.ts';
 import { pairAge, pairFetchedAt } from '@/prices.ts';
 import { closeSheet, setTab } from '@/store/actions.ts';
@@ -45,20 +47,70 @@ export function usePriceRefresh(): { disabled: boolean; busy: string | null; not
 
 const STATUS_WORD: Record<StageStatus, string> = { pending: 'ожидает', running: 'идёт', done: 'готово', skipped: 'пропущено', error: 'ошибка' };
 
-export function StageIcon({ status, className }: { status: StageStatus; className?: string }): ReactElement {
-  const cls = cn('size-4 shrink-0', className);
-  if (status === 'running') return <Spinner aria-hidden className={cls} role="presentation" aria-label={undefined} />;
-  if (status === 'done') return <CircleCheck aria-hidden className={cn(cls, 'text-ok')} />;
-  if (status === 'skipped') return <CircleMinus aria-hidden className={cn(cls, 'text-muted-foreground')} />;
-  if (status === 'error') return <CircleX aria-hidden className={cn(cls, 'text-danger')} />;
-  return <Circle aria-hidden className={cn(cls, 'text-muted-foreground/60')} />;
+/** Узел этапа на линии: готово — галочка, идёт — спиннер, ждёт — номер шага, пропущен — минус, ошибка — крестик */
+export function StageIcon({ status, n, className }: { status: StageStatus; n: number; className?: string }): ReactElement {
+  const cls = cn('relative grid size-6 shrink-0 place-items-center rounded-full text-[0.6875rem] font-semibold tabular-nums [&_svg]:size-3.5', className);
+  if (status === 'running') {
+    return (
+      <span aria-hidden className={cn(cls, 'bg-card text-foreground shadow-xs ring-1 ring-foreground/15')}>
+        <Spinner role="presentation" aria-label={undefined} />
+      </span>
+    );
+  }
+  if (status === 'done') {
+    return (
+      <span aria-hidden className={cn(cls, 'bg-ok-soft text-ok ring-1 ring-ok/20 ring-inset')}>
+        <Check strokeWidth={2.75} />
+      </span>
+    );
+  }
+  if (status === 'skipped') {
+    return (
+      <span aria-hidden className={cn(cls, 'bg-muted text-muted-foreground')}>
+        <Minus strokeWidth={2.5} />
+      </span>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <span aria-hidden className={cn(cls, 'bg-danger-soft text-danger ring-1 ring-danger/25 ring-inset')}>
+        <X strokeWidth={2.75} />
+      </span>
+    );
+  }
+  return (
+    <span aria-hidden className={cn(cls, 'bg-card text-muted-foreground ring-1 ring-border ring-inset')}>
+      {n}
+    </span>
+  );
+}
+
+/** Текст идущего этапа — с бегущим бликом (без анимации — просто текст) */
+function ShimmerText({ children }: { children: string }): ReactElement {
+  return (
+    <span
+      className="animate-shimmer bg-clip-text text-transparent"
+      style={{
+        backgroundImage:
+          'linear-gradient(90deg, var(--foreground) 0%, var(--foreground) 38%, color-mix(in oklch, var(--foreground) 35%, transparent) 50%, var(--foreground) 62%, var(--foreground) 100%)',
+      }}
+    >
+      {children}
+    </span>
+  );
 }
 
 /** «1,8 с» — только для завершённых этапов */
 function duration(s: Stage): string | null {
   if (s.status === 'pending' || s.status === 'running' || s.startedAt == null || s.finishedAt == null) return null;
   const sec = (s.finishedAt - s.startedAt) / 1000;
-  return sec >= 0.05 ? `${n1(sec)} с` : null;
+  return sec >= 0.05 ? `${n1(sec)}${NBSP}с` : null;
+}
+
+/** Идёт этап (чтение файлов, цены) — живой секундомер; диктору не читается: тикает каждые 0,1 с */
+function LiveTime({ from }: { from: number }): ReactElement {
+  const now = useNow(true, 100);
+  return <span aria-hidden>{`${n1(Math.max(0, now - from) / 1000)}${NBSP}с`}</span>;
 }
 
 /** Подробности этапа: для идущих — живые (прогресс чтения, отправка чертежей, секундомер ИИ) */
@@ -217,34 +269,40 @@ function useStageRows(): Stages {
 export function StageList({ actions = false, className }: { actions?: boolean; className?: string }): ReactElement {
   const stages = useStageRows();
   return (
-    <ol aria-live="polite" aria-label="Этапы расчёта" className={cn('divide-y', className)}>
-      {STAGE_ORDER.map((id) => {
+    <ol aria-live="polite" aria-label="Этапы расчёта" className={cn('flex flex-col', className)}>
+      {STAGE_ORDER.map((id, i) => {
         const st = stages[id];
+        const running = st.status === 'running';
         const time = duration(st);
         const Actions = actions ? ACTIONS[id] : undefined;
+        const last = i === STAGE_ORDER.length - 1;
         return (
-          <li
-            key={id}
-            data-stage={id}
-            data-status={st.status}
-            className="grid grid-cols-[20px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 py-2 sm:grid-cols-[20px_150px_minmax(0,1fr)_auto]"
-          >
-            <span className="flex h-5 items-center">
-              <StageIcon status={st.status} />
-            </span>
-            <span className={cn('leading-5 font-medium', st.status === 'pending' && 'text-muted-foreground')}>
-              {st.label}
-              <span className="sr-only">: {STATUS_WORD[st.status]}</span>
-            </span>
-            <div className="col-start-2 row-start-2 min-w-0 leading-5 text-muted-foreground sm:col-start-3 sm:row-start-1">
-              <Detail stage={st} />
+          <li key={id} data-stage={id} data-status={st.status} className="relative grid grid-cols-[1.5rem_minmax(0,1fr)_auto] gap-x-3 pb-4 last:pb-0">
+            {/* линия к следующему шагу: пройденный отрезок — зелёный */}
+            {!last && (
+              <span
+                aria-hidden
+                className={cn('absolute top-7 bottom-1 left-3 w-px -translate-x-1/2 rounded-full', st.status === 'done' ? 'bg-ok/35' : 'bg-border')}
+              />
+            )}
+            <StageIcon status={st.status} n={i + 1} />
+            <div className="min-w-0">
+              <div className={cn('leading-6 font-medium', st.status === 'pending' && 'text-muted-foreground')}>
+                {running ? <ShimmerText>{st.label}</ShimmerText> : st.label}
+                <span className="sr-only">: {STATUS_WORD[st.status]}</span>
+              </div>
+              <div className="text-[0.8125rem] leading-5 text-muted-foreground">
+                <Detail stage={st} />
+              </div>
               {Actions && (
-                <div className="mt-1.5">
+                <div className="mt-2">
                   <Actions />
                 </div>
               )}
             </div>
-            <span className="col-start-3 row-start-1 text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums sm:col-start-4">{time}</span>
+            <span className="text-xs leading-6 whitespace-nowrap text-muted-foreground tabular-nums">
+              {running && id !== 'ai' && st.startedAt != null ? <LiveTime from={st.startedAt} /> : time}
+            </span>
           </li>
         );
       })}

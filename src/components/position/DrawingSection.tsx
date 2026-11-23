@@ -1,17 +1,18 @@
 // «Чертёж» в карточке: страница PDF с выбранным видом / контур детали (что ушло в расчёт) / текст чертежа для ИИ.
+// Всё — в одной серой рамке-«просмотрщике»; переключатель вида — сегментированный.
 import { useEffect, useState, type ReactElement } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { PartPreview } from '@/components/common/PartPreview.tsx';
+import { ScanText } from 'lucide-react';
 import { m as meters, n2 } from '@/format.ts';
 import { listFileKeys } from '@/idb.ts';
+import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
 import { useStore } from '@/store/store.ts';
 import { PdfDrawingView } from './PdfDrawingView.tsx';
+import { Section, Stat } from './Section.tsx';
+import { Segmented, type SegmentedItem } from './Segmented.tsx';
 
 type View = 'drawing' | 'contour' | 'text';
-
-// выбранный вид — залит (как пресеты наценки): обычный bg-muted почти не виден в тёмной теме
-const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90';
 
 /** Есть ли файл PDF в браузере (IndexedDB); null — ещё проверяется */
 function useHasFile(fileKey: string | undefined): boolean | null {
@@ -66,17 +67,25 @@ function Contour({ p }: { p: OrderPosition }): ReactElement {
   ];
   if (g.count > 1) facts.push(['Деталей в файле', String(g.count)]);
   const has = g.netArea > 0; // скан без габарита — только «нет контура»
+  const outline = !!p.preview?.outer.length;
   return (
-    <div className="space-y-2">
-      <PartPreview preview={p.preview} size="large" showIgnored dims={g.width > 0 ? { w: g.width, h: g.height } : undefined} />
+    <div className="space-y-3">
+      <div className={cn(outline && 'rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset')}>
+        <PartPreview
+          preview={p.preview}
+          size="large"
+          showIgnored
+          dims={g.width > 0 ? { w: g.width, h: g.height } : undefined}
+          className={cn(outline ? 'bg-transparent' : 'rounded-xl')}
+        />
+      </div>
       {has && <Legend />}
       {has && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-sm">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
           {facts.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-muted-foreground">{k}</dt>
-              <dd className="tabular-nums">{v}</dd>
-            </div>
+            <Stat key={k} label={k}>
+              {v}
+            </Stat>
           ))}
         </dl>
       )}
@@ -88,12 +97,17 @@ function DrawingText({ p }: { p: OrderPosition }): ReactElement {
   const sent = useStore((s) => s.ai.lastContext?.positions.find((x) => x.id === p.id)?.drawingText);
   const text = sent ?? p.drawingText ?? '';
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <p className="text-xs text-muted-foreground">{sent != null ? 'Этот текст получил ИИ' : 'Текст, который уйдёт в анализ (не больше 1 500 символов)'}</p>
       {text.trim() ? (
-        <pre className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{text}</pre>
+        <pre className="max-h-80 overflow-auto rounded-xl bg-surface px-3.5 py-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-foreground/90 ring-1 ring-foreground/5 ring-inset">
+          {text}
+        </pre>
       ) : (
-        <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">Текста на чертеже не найдено (скан или DXF без надписей)</p>
+        <div className="flex flex-col items-center gap-2 rounded-xl bg-surface px-4 py-8 text-center text-sm text-muted-foreground ring-1 ring-foreground/5 ring-inset">
+          <ScanText aria-hidden className="size-5 opacity-70" />
+          Текста на чертеже не найдено (скан или DXF без надписей)
+        </div>
       )}
     </div>
   );
@@ -112,27 +126,14 @@ export function DrawingSection({ p }: { p: OrderPosition }): ReactElement {
     lastView = v;
     setChosen(v);
   };
+  const items: SegmentedItem<View>[] = [
+    ...(p.pdf ? [{ value: 'drawing' as const, label: 'Чертёж' }] : []),
+    { value: 'contour', label: 'Контур' },
+    { value: 'text', label: 'Текст чертежа' },
+  ];
   return (
-    <section aria-labelledby="drawing-h" className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="drawing-h" className="text-sm font-semibold">
-          Чертёж
-        </h3>
-        <ToggleGroup type="single" size="sm" variant="outline" value={view} onValueChange={(v) => v && choose(v as View)} aria-label="Что показать">
-          {p.pdf && (
-            <ToggleGroupItem value="drawing" className={TOGGLE_ON}>
-              Чертёж
-            </ToggleGroupItem>
-          )}
-          <ToggleGroupItem value="contour" className={TOGGLE_ON}>
-            Контур
-          </ToggleGroupItem>
-          <ToggleGroupItem value="text" className={TOGGLE_ON}>
-            Текст чертежа
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+    <Section headingId="drawing-h" title="Чертёж" aside={<Segmented label="Что показать" value={view} onChange={choose} items={items} />}>
       {view === 'drawing' && p.pdf ? <PdfDrawingView p={p} /> : view === 'text' ? <DrawingText p={p} /> : <Contour p={p} />}
-    </section>
+    </Section>
   );
 }

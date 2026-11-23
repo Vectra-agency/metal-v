@@ -2,11 +2,10 @@
 // отметки ИИ под полями. Строка перерисовывается, только если изменились поля её модели (по ссылкам) или флаги:
 // наведение и выделение трогают 1–2 строки. Ячейки с полями тоже memo — смена наценки перерисовывает только деньги.
 import { memo, type KeyboardEvent, type MouseEvent, type ReactElement } from 'react';
-import { PanelRightOpen } from 'lucide-react';
+import { PanelRightOpen, Scissors } from 'lucide-react';
 import type { AiChange, AiField } from '@/ai/apply.ts';
 import type { AiSuggestion, AiSuggestionKind } from '@/core/ai.ts';
 import type { PosResult } from '@/core/pricing.ts';
-import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import {
@@ -22,11 +21,10 @@ import { AiChangeBadge } from '@/components/ai/AiChangeBadge.tsx';
 import { OfferChip } from '@/components/ai/OfferChip.tsx';
 import { formatAiValue } from '@/components/common/aiFormat.ts';
 import { CatDot, CostBar } from '@/components/common/CostBar.tsx';
-import { CircleMinus, CopyPlus, Ellipsis, Trash2 } from '@/components/common/icons.ts';
+import { CircleMinus, CopyPlus, Ellipsis, Trash2, TriangleAlert } from '@/components/common/icons.ts';
 import { MaterialSelect } from '@/components/common/MaterialSelect.tsx';
 import { Money } from '@/components/common/Money.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
-import { PartPreview } from '@/components/common/PartPreview.tsx';
 import { ThicknessPicker } from '@/components/common/ThicknessPicker.tsx';
 import { kg, m as meters, n0, n1, n2, NBSP, pct1, rub } from '@/format.ts';
 import { cn } from '@/lib/utils.ts';
@@ -36,9 +34,12 @@ import { duplicatePosition, editPosition, flashRow, openPosition, removePosition
 import type { ColumnId } from '@/store/types.ts';
 import { STICKY_LEFT } from './columns.ts';
 import { HistoryBadge } from '@/components/history/HistoryMatches.tsx';
+import { CHIP, CHIP_MUTED } from './chip.ts';
+import { PartName } from './PartName.tsx';
 import { PdfBadge } from './PdfBadge.tsx';
 import type { RowModel } from './rowModel.ts';
 import { StatusCell } from './StatusCell.tsx';
+import { Thumb } from './Thumb.tsx';
 
 export interface PositionRowProps {
   m: RowModel;
@@ -57,9 +58,17 @@ export interface PositionRowProps {
 
 const NONE: never[] = [];
 
-/** Ячейка: высота строки ≥ 44 px, на сенсорном — 48 */
-const TD = 'h-11 px-1.5 py-1.5 align-middle pointer-coarse:h-12';
-const STICKY = 'sticky z-1 bg-(--row-bg)';
+/** Ячейка: строка не ниже 48 px — ровный ритм (и палец на сенсорном) */
+const TD = 'h-12 px-1.5 py-1.5 align-middle';
+const STICKY = 'sticky z-1 bg-(--row-bg) transition-colors duration-150';
+
+// фон строки (липкие ячейки берут его же через --row-bg): наведение — едва заметно, выбрана флажком — лёгкий синий,
+// открыта в карточке — синий заметнее (и полоса слева). Смешение в oklab: у белой карточки (oklch 1 0 0) оттенок 0,
+// и в oklch синий уходил бы через красный в розовый. Классы целиком — их должен увидеть Tailwind
+const ROW_HOVER = 'hover:[--row-bg:color-mix(in_oklab,var(--foreground)_3%,var(--card))]';
+const ROW_HIGHLIGHT = '[--row-bg:color-mix(in_oklab,var(--foreground)_3%,var(--card))]';
+const ROW_SELECTED = '[--row-bg:color-mix(in_oklab,var(--ring)_7%,var(--card))] hover:[--row-bg:color-mix(in_oklab,var(--ring)_10%,var(--card))]';
+const ROW_ACTIVE = '[--row-bg:color-mix(in_oklab,var(--ring)_12%,var(--card))] hover:[--row-bg:color-mix(in_oklab,var(--ring)_12%,var(--card))]';
 
 const isScan = (p: OrderPosition) => !!p.pdf && !p.pdf.meta.base.outer.length;
 
@@ -115,9 +124,10 @@ function WarnBadge({ warnings }: { warnings: string[] }): ReactElement {
           role="img"
           tabIndex={0}
           aria-label={`Предупреждения: ${warnings.join('; ')}`}
-          className="focus-ring shrink-0 cursor-help rounded-sm text-[11px] font-medium text-warn"
+          className={cn(CHIP, 'focus-ring cursor-help bg-warn-soft text-warn tabular-nums')}
         >
-          ⚠ {warnings.length}
+          <TriangleAlert aria-hidden className="size-3" />
+          {warnings.length}
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" align="start" className="max-w-96">
@@ -170,35 +180,25 @@ const NameCell = memo(function NameCell(props: NameProps): ReactElement {
   const marks = extraChanges.length > 0 || otherOffers.length > 0;
   const rest = marks ? 'min-w-0 flex-1 basis-0' : undefined;
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      {thumb && <PartPreview preview={p.preview} />}
+    <div className="flex min-w-0 items-center gap-2.5">
+      {thumb && <Thumb preview={p.preview} off={p.disabled} />}
       <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-medium" title={p.name}>
-            <span className="font-normal text-muted-foreground tabular-nums">{index}.</span>{' '}
-            {p.disabled ? <span className="line-through">{p.name}</span> : p.name}
-          </span>
-          {isNew && (
-            <Badge variant="secondary" className="h-4 px-1.5 text-[11px]">
-              новая
-            </Badge>
-          )}
-          {p.disabled && (
-            <Badge variant="outline" className="h-4 px-1.5 text-[11px] text-muted-foreground">
-              исключена
-            </Badge>
-          )}
+        {/* первая строка — только обозначение: значки не отнимают у него место и на узком экране */}
+        <PartName index={index} name={p.name} off={p.disabled} className="leading-5" />
+        {/* вторая — состояние (новая, исключена), происхождение, история, предупреждения, отметки ИИ, файл */}
+        <div className={cn('mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-xs leading-4 text-muted-foreground', marks && 'flex-wrap')}>
+          {isNew && <span className={cn(CHIP, 'bg-foreground/[0.07] text-foreground')}>новая</span>}
+          {p.disabled && <span className={CHIP_MUTED}>исключена</span>}
           {disabledBy && <AiChangeBadge change={disabledBy} positionId={id} />}
-          {!p.disabled && <HistoryBadge id={id} />}
-        </div>
-        <div className={cn('mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-xs text-muted-foreground', marks && 'flex-wrap')}>
           <PdfBadge p={p} />
+          {!p.disabled && <HistoryBadge id={id} />}
           {splitPieces != null && (
-            <span className="shrink-0 text-[11px] whitespace-nowrap" title={`Не помещается на лист — режем из ${splitPieces} частей`}>
-              ✂ из {splitPieces} частей
+            <span className={CHIP_MUTED} title={`Не помещается на лист — режем из ${splitPieces} частей`}>
+              <Scissors aria-hidden className="size-3" />
+              из {splitPieces} частей
             </span>
           )}
-          {isScan(p) && <span className="shrink-0 text-[11px]">скан</span>}
+          {isScan(p) && <span className={CHIP_MUTED}>скан</span>}
           {warnings.length > 0 && <WarnBadge warnings={warnings} />}
           {extraChanges.map((c) => (
             <Was key={c.suggestion.id} change={c} positionId={id} className="shrink-0" />
@@ -208,11 +208,11 @@ const NameCell = memo(function NameCell(props: NameProps): ReactElement {
           ))}
           {geomInline && unpriced ? (
             <>
-              <span className={cn('truncate text-danger', rest)}>{noGeomText(p)}</span>
+              <span className={cn('truncate font-medium text-danger', rest)}>{noGeomText(p)}</span>
               <Button
                 size="xs"
                 variant="outline"
-                className="h-5 shrink-0 px-1.5 text-[11px]"
+                className="h-5 shrink-0 rounded-md px-1.5 text-[11px]"
                 onClick={() => openPosition(id, { focus: dxfBlocked(p) ? 'dxf' : 'dims', reveal: true })}
               >
                 {dxfBlocked(p) ? 'Подробнее' : 'Задать габарит'}
@@ -242,22 +242,24 @@ const MaterialCell = memo(function MaterialCell({ id, pos: p, changes, offers }:
       <div className="flex items-center gap-1">
         <MaterialSelect
           size="sm"
+          quiet
           value={p.materialId}
           guessed={p.guessed.material}
           ai={hasChange(changes, 'materialId')}
           onChange={(materialId) => editPosition(id, { materialId })}
           aria-label={`Материал: ${p.name}`}
-          className="w-[124px]"
+          className="w-auto min-w-0 flex-1"
         />
         <ThicknessPicker
           size="sm"
+          quiet
           materialId={p.materialId}
           value={p.thickness}
           guessed={p.guessed.thickness}
           ai={hasChange(changes, 'thickness')}
           onChange={(thickness) => editPosition(id, { thickness })}
           aria-label={`Толщина: ${p.name}`}
-          className="w-[76px]"
+          className="w-[76px] shrink-0"
         />
       </div>
       <Marks id={id} changes={changes} offers={offers} fields={['materialId', 'thickness']} />
@@ -270,6 +272,7 @@ const QtyCell = memo(function QtyCell({ id, pos: p, changes, offers, navRow }: A
     <div className="flex flex-col items-end">
       <NumInput
         size="sm"
+        quiet
         value={p.qty}
         min={1}
         guessed={p.guessed.qty}
@@ -291,6 +294,7 @@ const BendsCell = memo(function BendsCell({ id, pos: p, changes, offers, navRow 
       <div className="flex items-center gap-0.5">
         <NumInput
           size="sm"
+          quiet
           value={p.bends}
           ai={hasChange(changes, 'bends')}
           onChange={(v) => editPosition(id, { bends: Math.round(v) })}
@@ -298,13 +302,14 @@ const BendsCell = memo(function BendsCell({ id, pos: p, changes, offers, navRow 
           title={`Гибы — ${bendSource(p)?.text ?? 'линий гиба в файлах не найдено'}. Почему столько — в карточке позиции, раздел «Гибы»`}
           navCol="bends"
           navRow={navRow}
-          className="w-8 shrink-0"
+          className={cn('w-7 shrink-0', !p.bends && 'text-muted-foreground')}
         />
-        <span aria-hidden className="text-xs text-muted-foreground">
+        <span aria-hidden className="text-xs text-muted-foreground/70">
           ×
         </span>
         <NumInput
           size="sm"
+          quiet
           value={p.bendLength}
           suffix="мм"
           onChange={(v) => editPosition(id, { bendLength: v })}
@@ -312,7 +317,7 @@ const BendsCell = memo(function BendsCell({ id, pos: p, changes, offers, navRow 
           title="Длина гиба, мм"
           navCol="bendLength"
           navRow={navRow}
-          className="w-[72px] shrink-0"
+          className={cn('min-w-0 flex-1', !p.bends && 'text-muted-foreground')}
         />
       </div>
       <Marks id={id} changes={changes} offers={offers} fields={['bends']} />
@@ -333,20 +338,23 @@ const GeometryCell = memo(function GeometryCell(props: {
     const dxf = dxfBlocked(p);
     return (
       <div className="flex flex-col items-start gap-1">
-        <span className="text-xs font-medium">{noGeomText(p)}</span>
-        <Button size="xs" variant="outline" className="h-5 px-1.5 text-[11px]" onClick={() => openPosition(id, { focus: dxf ? 'dxf' : 'dims', reveal: true })}>
+        <span className="inline-flex items-center gap-1 text-xs font-medium">
+          <TriangleAlert aria-hidden className="size-3.5 shrink-0" />
+          {noGeomText(p)}
+        </span>
+        <Button size="xs" variant="outline" className="h-5 rounded-md px-1.5 text-[11px]" onClick={() => openPosition(id, { focus: dxf ? 'dxf' : 'dims', reveal: true })}>
           {dxf ? 'Что не так' : 'Задать габарит'}
         </Button>
       </div>
     );
   }
   return (
-    <div className="min-w-0 leading-tight tabular-nums">
-      <div className="truncate">
+    <div className="min-w-0 tabular-nums">
+      <div className="truncate leading-5">
         {n0(p.geom.width)}×{n0(p.geom.height)}
         {NBSP}мм
       </div>
-      <div className="truncate text-[11px] text-muted-foreground" title="масса 1 шт · рез на 1 шт · врезки">
+      <div className="mt-0.5 truncate text-[11px] leading-4 text-muted-foreground" title="масса 1 шт · рез на 1 шт · врезки">
         {netKg != null ? kg(netKg) : '—'} · {cutM != null ? meters(cutM * 1000) : meters(p.geom.cutLength)} · {pierces ?? p.geom.pierces}
         {NBSP}вр.
       </div>
@@ -369,20 +377,29 @@ function CostBreakdown({ r }: { r: PosResult }): ReactElement {
     { cat: 'bend', label: 'Гибка', v: r.piece.bend },
     { cat: 'extras', label: 'Доп. работы', v: r.piece.extras },
   ];
+  const total = r.piece.total;
   return (
-    <div className="space-y-1.5 text-[13px]">
-      <div className="text-xs text-muted-foreground">Себестоимость за 1 шт</div>
-      {rows.map((x) => (
-        <div key={x.cat} className="flex items-baseline gap-2">
-          <CatDot cat={x.cat} />
-          <span>{x.label}</span>
-          {x.sub && x.v > 0 && <span className="truncate text-xs text-muted-foreground">{x.sub}</span>}
-          <span className="ml-auto">{x.v > 0.004 ? <Money value={x.v} /> : <span className="text-muted-foreground">—</span>}</span>
-        </div>
-      ))}
-      <div className="flex items-baseline gap-2 border-t pt-1.5 font-medium">
+    <div className="space-y-2 text-[13px]">
+      <div className="label-caps">Себестоимость за 1 шт</div>
+      <CostBar parts={{ material: r.piece.material, cut: r.piece.cut + r.piece.pierce, bend: r.piece.bend, extras: r.piece.extras }} className="h-1.5" />
+      <div className="space-y-1">
+        {rows.map((x) => (
+          <div key={x.cat} className="flex items-center gap-2">
+            <CatDot cat={x.cat} />
+            <span className="flex min-w-0 flex-col">
+              <span>{x.label}</span>
+              {x.sub && x.v > 0 && <span className="truncate text-[11px] text-muted-foreground">{x.sub}</span>}
+            </span>
+            <span className="ml-auto flex shrink-0 items-baseline gap-2 tabular-nums">
+              {x.v > 0.004 && total > 0 && <span className="text-[11px] text-muted-foreground">{pct1((x.v / total) * 100)}</span>}
+              {x.v > 0.004 ? <Money value={x.v} /> : <span className="text-muted-foreground">—</span>}
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-baseline gap-2 border-t pt-2 font-semibold">
         <span>Итого</span>
-        <Money value={r.piece.total} className="ml-auto" />
+        <Money value={total} className="ml-auto" />
       </div>
     </div>
   );
@@ -391,9 +408,9 @@ function CostBreakdown({ r }: { r: PosResult }): ReactElement {
 function CostCell({ r, hover }: { r: PosResult | undefined; hover: boolean }): ReactElement {
   if (!r) return <Money value={null} />;
   const body = (
-    <div className="flex flex-col items-end gap-1">
-      <Money value={r.piece.total} />
-      <CostBar parts={{ material: r.piece.material, cut: r.piece.cut + r.piece.pierce, bend: r.piece.bend, extras: r.piece.extras }} className="h-1 w-full max-w-20" />
+    <div className="flex flex-col items-end gap-1.5">
+      <Money value={r.piece.total} className="leading-4" />
+      <CostBar parts={{ material: r.piece.material, cut: r.piece.cut + r.piece.pierce, bend: r.piece.bend, extras: r.piece.extras }} className="h-1 w-full max-w-[72px]" />
     </div>
   );
   if (!hover) return body;
@@ -402,7 +419,7 @@ function CostCell({ r, hover }: { r: PosResult | undefined; hover: boolean }): R
       <HoverCardTrigger asChild>
         <div className="cursor-default">{body}</div>
       </HoverCardTrigger>
-      <HoverCardContent side="left" align="center" className="w-72">
+      <HoverCardContent side="left" align="center" className="w-80">
         <CostBreakdown r={r} />
       </HoverCardContent>
     </HoverCard>
@@ -413,7 +430,12 @@ const RowMenu = memo(function RowMenu({ id, off }: { id: string; off: boolean })
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="icon-xs" variant="ghost" aria-label="Действия с позицией" className="text-muted-foreground pointer-coarse:size-9">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Действия с позицией"
+          className="text-muted-foreground group-hover/row:text-foreground aria-expanded:text-foreground pointer-coarse:size-9"
+        >
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
@@ -500,26 +522,27 @@ function PositionRowImpl(props: PositionRowProps): ReactElement {
       onMouseEnter={() => setHighlight(id)}
       onMouseLeave={() => setHighlight(null)}
       className={cn(
-        'group/row text-[13px] transition-colors [--row-bg:var(--background)]',
+        'group/row text-[13px] transition-colors duration-150 [--row-bg:var(--card)]',
         // фокус с клавиатуры — рамка по ячейкам: рамку самой строки (outline) закрывают липкие первые столбцы
         'bg-(--row-bg) outline-hidden',
         'focus-visible:[&>td]:shadow-[inset_0_2px_0_var(--ring),inset_0_-2px_0_var(--ring)]',
         'focus-visible:[&>td:first-child]:shadow-[inset_2px_0_0_var(--ring),inset_0_2px_0_var(--ring),inset_0_-2px_0_var(--ring)]',
         'focus-visible:[&>td:last-child]:shadow-[inset_-2px_0_0_var(--ring),inset_0_2px_0_var(--ring),inset_0_-2px_0_var(--ring)]',
-        'hover:[--row-bg:color-mix(in_oklch,var(--muted)_70%,var(--background))]',
-        highlighted && '[--row-bg:color-mix(in_oklch,var(--muted)_70%,var(--background))]',
-        selected && '[--row-bg:color-mix(in_oklch,var(--muted)_90%,var(--background))]',
-        active && '[--row-bg:var(--accent)] hover:[--row-bg:var(--accent)]',
+        ROW_HOVER,
+        highlighted && ROW_HIGHLIGHT,
+        selected && ROW_SELECTED,
+        active && ROW_ACTIVE,
         flashing && '[&>td]:animate-row-flash',
         // исключена: приглушённый текст полной контрастности (не прозрачность — она гасила и значок «исключена»)
         off && 'text-muted-foreground',
       )}
     >
       <td
-        className={cn(TD, STICKY, 'pr-0', active ? 'shadow-[inset_2px_0_0_var(--primary)]' : problem ? 'shadow-[inset_2px_0_0_var(--danger)]' : undefined)}
+        className={cn(TD, STICKY, 'pr-0', active ? 'shadow-[inset_2px_0_0_var(--ring)]' : problem ? 'shadow-[inset_2px_0_0_var(--danger)]' : undefined)}
         style={{ left: STICKY_LEFT.select }}
       >
         <div className="flex justify-center">
+          {/* флажок появляется при наведении на строку; выбран — или выбрана любая строка — виден всегда */}
           <Checkbox
             checked={selected}
             aria-label={`Выбрать ${p.name}`}
@@ -527,10 +550,15 @@ function PositionRowImpl(props: PositionRowProps): ReactElement {
               e.preventDefault();
               onSelect(id, e.shiftKey);
             }}
+            className={cn(
+              'transition-opacity duration-150',
+              !selected &&
+                'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-data-[selecting=true]/table:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+            )}
           />
         </div>
       </td>
-      <td className={cn(TD, STICKY, 'text-center')} style={{ left: STICKY_LEFT.status }}>
+      <td className={cn(TD, STICKY, 'px-0.5 text-center')} style={{ left: STICKY_LEFT.status }}>
         <StatusCell items={m.items} inScope={m.inScope} />
       </td>
       <td

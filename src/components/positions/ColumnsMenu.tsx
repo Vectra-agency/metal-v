@@ -16,25 +16,33 @@ import { COLUMN_LABEL } from './columns.ts';
 
 export function ColumnsMenu(): ReactElement {
   const columns = useStore((s) => s.ui.columns);
+  const shown = COLUMN_LABEL.filter((c) => columns[c.id]).length;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
           <Columns3 />
           Колонки
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">Показывать в таблице</DropdownMenuLabel>
+      <DropdownMenuContent align="end" className="w-80">
+        <DropdownMenuLabel className="flex items-center justify-between">
+          Показывать в таблице
+          <span className="font-normal tabular-nums">
+            {shown} из {COLUMN_LABEL.length}
+          </span>
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {COLUMN_LABEL.map((c) => (
+        {COLUMN_LABEL.map(({ id, label, icon: Icon }) => (
           <DropdownMenuCheckboxItem
-            key={c.id}
-            checked={columns[c.id]}
-            onCheckedChange={(on) => setColumn(c.id, on === true)}
+            key={id}
+            checked={columns[id]}
+            onCheckedChange={(on) => setColumn(id, on === true)}
             onSelect={(e) => e.preventDefault()} // меню не закрывается: можно отметить несколько
+            className="gap-2 py-1.5"
           >
-            {c.label}
+            <Icon aria-hidden className="text-muted-foreground" />
+            {label}
           </DropdownMenuCheckboxItem>
         ))}
       </DropdownMenuContent>

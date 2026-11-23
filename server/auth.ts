@@ -98,49 +98,96 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export function loginPage(o: { error?: string; next?: string; disabled?: boolean } = {}): string {
   const form = o.disabled
-    ? `<p class="err">На сервере не задан пароль входа (SITE_PASSWORD) — сайт закрыт. Администратору: см. DEPLOY.md, раздел «Вход по паролю».</p>`
+    ? `<p class="err" role="alert">На сервере не задан пароль входа (SITE_PASSWORD) — сайт закрыт. Администратору: см. DEPLOY.md, раздел «Вход по паролю».</p>`
     : `<form method="post" action="/api/auth/login">
       <input type="hidden" name="next" value="${esc(o.next ?? '/')}">
       <label for="password">Пароль</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required autofocus${o.error ? ' aria-invalid="true" aria-describedby="err"' : ''}>
+      <div class="field">
+        <input id="password" name="password" type="password" autocomplete="current-password" required autofocus${o.error ? ' aria-invalid="true" aria-describedby="err"' : ''}>
+        <button type="button" class="eye" id="eye" aria-label="Показать пароль" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
       ${o.error ? `<p id="err" class="err" role="alert">${esc(o.error)}</p>` : ''}
-      <button type="submit">Войти</button>
-      <p class="hint">На этом устройстве пароль спросим снова через ${AUTH_DAYS} дней.</p>
-    </form>`;
+      <button type="submit" class="submit">Войти</button>
+      <p class="hint">На этом устройстве пароль спросим снова через ${AUTH_DAYS}&nbsp;дней.</p>
+    </form>
+    <script>
+      (function () {
+        var b = document.getElementById('eye'), i = document.getElementById('password');
+        if (!b || !i) return;
+        b.hidden = false;
+        b.addEventListener('click', function () {
+          var show = i.type === 'password';
+          i.type = show ? 'text' : 'password';
+          b.setAttribute('aria-pressed', String(show));
+          b.setAttribute('aria-label', show ? 'Скрыть пароль' : 'Показать пароль');
+          i.focus();
+        });
+      })();
+    </script>`;
+  // тот же знак, что в шапке приложения и во вкладке (src/components/common/BrandMark.tsx, index.html)
+  const mark = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4b8ef0"/><stop offset="1" stop-color="#1d5fc4"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#g)"/><path d="M8 21.5 16 9l8 12.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 24h19" stroke="#fff" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.5 2.5"/></svg>`;
   return `<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1116" media="(prefers-color-scheme: dark)">
 <title>Вход — Расчёт деталей</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='8' width='26' height='16' rx='2' fill='%2364748b'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234b8ef0'/%3E%3Cstop offset='1' stop-color='%231d5fc4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M8 21.5 16 9l8 12.5' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M6.5 24h19' stroke='%23fff' stroke-opacity='.55' stroke-width='2' stroke-linecap='round' stroke-dasharray='2.5 2.5'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --fg: #0f172a; --muted: #64748b; --border: #e2e8f0; --accent: #0f172a; --accent-fg: #fff; --danger: #b91c1c; --ring: #94a3b8; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #0b0f17; --card: #121826; --fg: #e5e7eb; --muted: #94a3b8; --border: #263044; --accent: #e5e7eb; --accent-fg: #0b0f17; --danger: #f87171; --ring: #64748b; } }
+  :root { color-scheme: light dark; --bg: #f7f8fa; --card: #fff; --fg: #15171d; --muted: #666a75; --border: #d5d8df; --line: rgba(21, 23, 29, 0.06);
+    --accent: #181b22; --accent-fg: #fff; --danger: #a3262a; --danger-soft: #fde8e7; --ring: #2f74d8;
+    --shadow: 0 0 0 1px rgba(21, 23, 29, 0.07), 0 1px 2px rgba(21, 23, 29, 0.05), 0 24px 48px -16px rgba(21, 23, 29, 0.16); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0f1116; --card: #16191f; --fg: #eef0f4; --muted: #a5a9b4; --border: rgba(255, 255, 255, 0.14);
+    --line: rgba(255, 255, 255, 0.05); --accent: #eef0f4; --accent-fg: #15171d; --danger: #f19a9a; --danger-soft: #3d1717; --ring: #5b9bf0;
+    --shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 24px 56px -12px rgba(0, 0, 0, 0.65); } }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--fg);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px 24px; }
-  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-weight: 600; }
-  .brand svg { width: 28px; height: 28px; fill: var(--muted); }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
-  label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; }
-  input[type=password] { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
-  input[type=password]:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+  html, body { height: 100%; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--fg);
+    font: 15px/1.5 "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px);
+    background-size: 24px 24px; -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+  main { position: relative; width: 100%; max-width: 380px; background: var(--card); border-radius: 18px; padding: 32px 28px 28px; box-shadow: var(--shadow);
+    animation: rise .35s cubic-bezier(.22, 1, .36, 1) both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { main { animation: none; } }
+  .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+  .mark { width: 36px; height: 36px; flex: none; filter: drop-shadow(0 2px 6px rgba(29, 95, 196, 0.35)); }
+  .brand b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.2; }
+  .brand small { display: block; font-size: 12px; color: var(--muted); line-height: 1.3; }
+  h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 22px; font-size: 14px; }
+  label { display: block; font-size: 13px; font-weight: 550; margin-bottom: 6px; }
+  .field { position: relative; }
+  input[type=password], input[type=text] { width: 100%; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+    color: inherit; font: inherit; box-shadow: 0 1px 2px rgba(21, 23, 29, 0.05); transition: border-color .15s, box-shadow .15s; }
+  input:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 22%, transparent); }
   input[aria-invalid=true] { border-color: var(--danger); }
-  button { margin-top: 14px; width: 100%; height: 40px; border: 0; border-radius: 8px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 600; cursor: pointer; }
-  button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-  .err { color: var(--danger); font-size: 14px; margin: 8px 0 0; }
-  .hint { color: var(--muted); font-size: 13px; margin: 12px 0 0; }
+  .eye { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px;
+    background: transparent; color: var(--muted); cursor: pointer; }
+  .eye:hover { background: var(--line); color: var(--fg); }
+  .eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .eye[aria-pressed=true] svg { opacity: .55; }
+  .eye:focus-visible, .submit:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .submit { margin-top: 16px; width: 100%; height: 44px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-fg); font: inherit;
+    font-weight: 600; cursor: pointer; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 2px rgba(0, 0, 0, 0.2); transition: opacity .15s, transform .05s; }
+  .submit:hover { opacity: .9; }
+  .submit:active { transform: translateY(1px); }
+  .err { color: var(--danger); background: var(--danger-soft); font-size: 13.5px; margin: 10px 0 0; padding: 8px 12px; border-radius: 8px; }
+  .hint { color: var(--muted); font-size: 12.5px; margin: 14px 0 0; text-align: center; }
 </style>
 </head>
 <body>
 <main>
-  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="8" width="26" height="16" rx="2"/></svg>Расчёт деталей</div>
+  <div class="brand">${mark}<span><b>Расчёт деталей</b><small>металл · лазер · гибка</small></span></div>
   <h1>Вход</h1>
-  <p class="sub">Калькулятор и история заказов доступны по паролю.</p>
+  <p class="sub">Калькулятор, история заказов и задачи — по общему паролю.</p>
   ${form}
 </main>
 </body>

@@ -1,12 +1,14 @@
 // КП для клиента (ui-spec §7.1): один и тот же компонент — превью на вкладке «Для клиента» и печать (Ctrl+P).
 // Только то, что видит клиент: никакой себестоимости, наценки, маржи, выручки, отметок ИИ, статусов и «mc.ru».
-// Размеры шрифта — в em: на экране основа 13 px, в печати — 10 pt (print.css).
+// Размеры шрифта — в em: на экране основа 13 px, в печати — 10 pt (print.css). Пустая шапка на экране — пунктирное
+// место со ссылкой в настройки КП; в печать оно не попадает.
 import type { ReactElement } from 'react';
 import { PartPreview } from '@/components/common/PartPreview.tsx';
 import { cn } from '@/lib/utils.ts';
 import { n0, n2, NBSP } from '@/format.ts';
 import { amountInWords } from '@/numberWords.ts';
 import { clientMoney, UNPRICED_NOTE, UNPRICED_WORD, workDays, type Quote } from '@/quote.ts';
+import { openSheet } from '@/store/actions.ts';
 import { useDerived } from '@/store/derived.tsx';
 import { useStore } from '@/store/store.ts';
 
@@ -24,6 +26,22 @@ function printValidity(q: Quote): string {
   ]
     .filter(Boolean)
     .join(' ');
+}
+
+/** Экран: шапка КП не заполнена — место под неё со ссылкой в «Расценки» → КП */
+function HeaderSlot(): ReactElement {
+  return (
+    <button
+      type="button"
+      onClick={() => openSheet({ kind: 'settings', tab: 'quote' })}
+      className="-mt-[0.4em] -ml-[0.6em] flex max-w-[24em] flex-col items-start gap-[0.1em] rounded-md border border-dashed border-neutral-300 px-[0.6em] py-[0.4em] text-left text-[0.92em] text-neutral-500 transition-colors hover:border-neutral-400 hover:bg-neutral-50 hover:text-neutral-700 focus-ring"
+    >
+      <span className="font-medium text-neutral-700">Шапка КП не заполнена</span>
+      <span>
+        Компания, телефон, почта — <span className="underline underline-offset-2">заполнить</span>
+      </span>
+    </button>
+  );
 }
 
 export function QuoteDocument({ variant }: QuoteDocumentProps): ReactElement {
@@ -50,8 +68,8 @@ export function QuoteDocument({ variant }: QuoteDocumentProps): ReactElement {
       aria-label={screen ? 'КП — как будет напечатано' : undefined}
       className={cn('quote-doc leading-snug text-neutral-900', screen && 'min-w-[600px] text-[13px]')}
     >
-      <header className={cn('mb-[1.6em] flex items-start gap-6', header ? 'justify-between' : 'justify-end')}>
-        {header && <div className="min-w-0 whitespace-pre-line">{header}</div>}
+      <header className={cn('mb-[1.6em] flex items-start gap-6', header || screen ? 'justify-between' : 'justify-end')}>
+        {header ? <div className="min-w-0 whitespace-pre-line">{header}</div> : screen && <HeaderSlot />}
         <div className="shrink-0 text-right tabular-nums">{q.date}</div>
       </header>
 
@@ -72,6 +90,13 @@ export function QuoteDocument({ variant }: QuoteDocumentProps): ReactElement {
           </tr>
         </thead>
         <tbody>
+          {screen && !q.lines.length && (
+            <tr>
+              <td colSpan={cols} className={cn(cell, 'py-[1.4em] text-center text-neutral-500')}>
+                Нет позиций в расчёте — включите их на вкладке «Позиции»
+              </td>
+            </tr>
+          )}
           {q.lines.map((l) => {
             const p = d.byId.get(l.positionId);
             return (

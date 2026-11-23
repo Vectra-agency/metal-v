@@ -1,8 +1,11 @@
-// Шапка (ui-spec §2.2): марка, название заказа, этапы, «Добавить», «Скопировать для клиента», печать КП, «История», «Задачи»,
-// «Расценки», «Ещё».
-// Узкий экран (< 768 px): без марки, название на всю ширину, «+» и «Ещё» (в нём же копирование, печать, расценки);
-// этапы — второй строкой. Высота шапки → --header-h (по ней липнет полоса вкладок).
+// Шапка (ui-spec §2.2). Слева — марка, название заказа (как заголовок документа) и этапы; справа — «История», «Задачи»,
+// «Расценки», «Добавить», «Скопировать для клиента», печать КП, «Ещё». На пустом экране копирования и печати нет —
+// отправлять ещё нечего. Место в первую очередь — названию заказа: этапы в строке — от 1280 px (уже — второй
+// строкой), полная подпись «Скопировать для клиента» — от 1536 px, подписи разделов — от 1680 px (ниже — значки
+// с подсказками). Телефон (< 768 px): знак, название, «+» и «Ещё» (в нём же копирование, печать, расценки).
+// Высота шапки → --header-h (по ней липнут полоса итогов и вкладки).
 import { useEffect, useRef, type ReactElement } from 'react';
+import { cn } from '@/lib/utils.ts';
 import { Button } from '@/components/ui/button.tsx';
 import {
   DropdownMenu,
@@ -21,6 +24,7 @@ import { Input } from '@/components/ui/input.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { useTheme, type Theme } from '@/components/ui/theme.ts';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
+import { BrandLockup, BrandMark } from '@/components/common/BrandMark.tsx';
 import { Copy, Ellipsis, FilePlus2, FileSpreadsheet, History, Printer, SlidersHorizontal } from '@/components/common/icons.ts';
 import { CopyButton } from '@/components/quote/CopyButton.tsx';
 import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
@@ -39,15 +43,13 @@ import { FilePickers } from './FilePickers.tsx';
 import { StagePills } from './StagePills.tsx';
 import { MOD } from './useShortcuts.ts';
 
+/** Марка: от 1280 px — знак и «Расчёт деталей», уже — только знак */
 export function Brand(): ReactElement {
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden className="fill-metal">
-        <rect x="3" y="8" width="26" height="16" rx="2" />
-        <path d="M8 8v16M24 8v16" className="stroke-background" strokeWidth="2" strokeDasharray="3 2" />
-      </svg>
-      <span className="hidden text-sm font-semibold whitespace-nowrap 2xl:inline">Расчёт деталей</span>
-    </div>
+    <>
+      <BrandLockup className="max-xl:hidden" />
+      <BrandMark className="xl:hidden" />
+    </>
   );
 }
 
@@ -75,6 +77,75 @@ const historyEnabled = (s: AppState): boolean => s.prices.live && s.history.avai
 /** Доска задач — тоже только с сервером */
 const tasksEnabled = (s: AppState): boolean => s.prices.live;
 
+const TITLE_PLACEHOLDER = 'Новый заказ — название или клиент';
+// одинаковый шрифт и отступы у поля и у невидимой копии текста, по которой поле берёт ширину
+const TITLE_TEXT = 'px-2.5 text-base font-semibold tracking-[-0.01em] md:text-[0.9375rem]';
+
+/** Название заказа — как заголовок документа: без рамки, пока не навели или не начали править; ширина — по тексту.
+ *  Enter — готово, Esc — вернуть, как было до правки. */
+function OrderTitle({ className }: { className?: string }): ReactElement {
+  const title = useStore((s) => s.order.title);
+  const before = useRef(title);
+  return (
+    <div className={cn('grid min-w-0 grid-cols-[minmax(0,max-content)] items-center', className)}>
+      <span aria-hidden className={cn('invisible col-start-1 row-start-1 overflow-hidden whitespace-pre', TITLE_TEXT)}>
+        {title || TITLE_PLACEHOLDER}
+      </span>
+      <Input
+        value={title}
+        size={1}
+        onChange={(e) => setTitle(e.target.value)}
+        onFocus={(e) => {
+          before.current = e.currentTarget.value;
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setTitle(before.current);
+            e.currentTarget.blur();
+          }
+        }}
+        placeholder={TITLE_PLACEHOLDER}
+        title={title || undefined} // длинное название обрезано — целиком в подсказке
+        aria-label="Название заказа или клиента"
+        spellCheck={false}
+        autoComplete="off"
+        className={cn(
+          'col-start-1 row-start-1 h-8 truncate border-transparent bg-transparent text-foreground shadow-none',
+          'placeholder:font-normal placeholder:text-muted-foreground/80 hover:border-transparent hover:bg-foreground/[0.045]',
+          'focus-visible:bg-card focus-visible:shadow-xs dark:bg-transparent dark:hover:bg-foreground/[0.06] dark:focus-visible:bg-input/20',
+          TITLE_TEXT,
+        )}
+      />
+    </div>
+  );
+}
+
+/** Косая черта между маркой и названием: «Расчёт деталей / Заказ» */
+function Slash(): ReactElement {
+  return (
+    <svg aria-hidden width="14" height="24" viewBox="0 0 14 24" className="shrink-0 text-foreground/15">
+      <path d="M10 4 4 20" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** Раздел в шапке (история, задачи, расценки): значок, подпись — от 1680 px, ниже — только в подсказке */
+function NavButton({ text, label, hint, icon, onClick }: { text: string; label: string; hint: string; icon: ReactElement; onClick: () => void }): ReactElement {
+  return (
+    <Hinted hint={hint}>
+      <Button variant="ghost" aria-label={label} onClick={onClick} className="shrink-0 text-foreground/70 max-[1680px]:size-8 max-[1680px]:px-0">
+        {icon}
+        <span className="max-[1680px]:sr-only">{text}</span>
+      </Button>
+    </Hinted>
+  );
+}
+
 function MoreMenu({ compact }: { compact: boolean }): ReactElement {
   const empty = useStore((s) => !s.order.positions.length);
   const blank = useStore((s) => blankOrder(s.order));
@@ -87,7 +158,7 @@ function MoreMenu({ compact }: { compact: boolean }): ReactElement {
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Ещё">
+            <Button variant="ghost" size="icon" aria-label="Ещё" className="text-foreground/70 max-md:size-9">
               <Ellipsis />
             </Button>
           </DropdownMenuTrigger>
@@ -182,15 +253,19 @@ function MoreMenu({ compact }: { compact: boolean }): ReactElement {
 }
 
 export function Header(): ReactElement {
-  const title = useStore((s) => s.order.title);
   const empty = useStore((s) => !s.order.positions.length);
+  // пустой экран: нечего копировать и печатать — этих кнопок нет совсем, а не серые
+  const idle = useStore((s) => !s.order.positions.length && !s.pipeline.processing);
   const pills = useStore((s) => s.pipeline.processing || s.order.positions.length > 0);
   const historyOn = useStore(historyEnabled);
   const tasksOn = useStore(tasksEnabled);
   const compact = !useMediaQuery('(min-width: 768px)');
+  const lg = useMediaQuery('(min-width: 1024px)');
+  const roomy = useMediaQuery('(min-width: 1280px)'); // этапы — в строке с названием
+  const wide = useMediaQuery('(min-width: 1536px)'); // «Скопировать для клиента» — полной подписью
   const ref = useRef<HTMLElement>(null);
 
-  // высота шапки (на телефоне — две строки) → --header-h для липкой полосы вкладок
+  // высота шапки (со второй строкой этапов — выше) → --header-h для липкой полосы итогов и вкладок
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -204,63 +279,81 @@ export function Header(): ReactElement {
   }, []);
 
   return (
-    <header ref={ref} className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
-      <div className="flex h-14 items-center gap-2 px-4 lg:gap-3 lg:px-6">
-        {!compact && <Brand />}
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Название заказа или клиента"
-          aria-label="Название заказа или клиента"
-          className="h-8 min-w-0 flex-1 md:w-72 md:min-w-24 md:flex-none md:shrink xl:w-96"
-        />
-        {!compact && <StagePills />}
-        {compact ? (
-          <AddFilesMenu compact />
-        ) : (
-          <>
-            <AddFilesMenu className="ml-auto" />
-            <CopyButton compact="auto" className="shrink-0" />
-            <Hinted
-              disabled={empty}
-              hint={
-                <>
-                  Печать КП <Kbd>{MOD} P</Kbd>
-                </>
-              }
-            >
-              <Button variant="ghost" size="icon" aria-label={`Печать КП (${MOD}+P)`} disabled={empty} onClick={() => printClient()}>
-                <Printer />
-              </Button>
-            </Hinted>
-            {historyOn && (
-              <Hinted hint="История заказов: прошлые расчёты и счета цехов">
-                <Button variant="ghost" aria-label="История заказов" className="shrink-0 max-xl:px-2" onClick={() => openHistory()}>
-                  <History data-icon="inline-start" />
-                  <span className="max-xl:sr-only">История</span>
-                </Button>
-              </Hinted>
-            )}
-            {tasksOn && (
-              <Hinted hint="Задачи и доработки сервиса: доска для людей и ИИ-агентов">
-                <Button variant="ghost" aria-label="Задачи и доработки" className="shrink-0 max-xl:px-2" onClick={() => goTasks()}>
-                  <SquareKanban data-icon="inline-start" />
-                  <span className="max-xl:sr-only">Задачи</span>
-                </Button>
-              </Hinted>
-            )}
-            <Hinted hint="Расценки: резка, гибка, материалы, КП">
-              <Button variant="ghost" aria-label="Расценки" className="shrink-0 max-xl:px-2" onClick={() => openSheet({ kind: 'settings' })}>
-                <SlidersHorizontal data-icon="inline-start" />
-                <span className="max-xl:sr-only">Расценки</span>
-              </Button>
-            </Hinted>
-          </>
-        )}
-        <MoreMenu compact={compact} />
+    <header
+      ref={ref}
+      className="sticky top-0 z-40 border-b border-foreground/[0.07] bg-background/80 backdrop-blur-md backdrop-saturate-150 supports-backdrop-filter:bg-background/70"
+    >
+      <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 md:gap-2">
+          {compact ? <BrandMark size={24} className="mr-0.5" /> : <Brand />}
+          {!compact && <Slash />}
+          <OrderTitle className={cn(compact ? 'flex-1' : 'max-w-[min(30rem,34vw)]')} />
+          {roomy && <StagePills className="ml-1 shrink-0" />}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {compact ? (
+            <AddFilesMenu compact className="size-9" />
+          ) : (
+            <>
+              <div className="flex items-center gap-0.5">
+                {historyOn && (
+                  <NavButton
+                    text="История"
+                    label="История заказов"
+                    hint="История заказов: прошлые расчёты и счета цехов"
+                    icon={<History data-icon="inline-start" />}
+                    onClick={() => openHistory()}
+                  />
+                )}
+                {tasksOn && (
+                  <NavButton
+                    text="Задачи"
+                    label="Задачи и доработки"
+                    hint="Задачи и доработки сервиса: доска для людей и ИИ-агентов"
+                    icon={<SquareKanban data-icon="inline-start" />}
+                    onClick={() => goTasks()}
+                  />
+                )}
+                <NavButton
+                  text="Расценки"
+                  label="Расценки"
+                  hint="Расценки: резка, гибка, материалы, КП"
+                  icon={<SlidersHorizontal data-icon="inline-start" />}
+                  onClick={() => openSheet({ kind: 'settings' })}
+                />
+              </div>
+              <div className="ml-2 flex items-center gap-2">
+                <AddFilesMenu />
+                {!idle && <CopyButton compact={wide ? 'full' : lg ? 'short' : 'icon'} className="shrink-0" />}
+              </div>
+              {!idle && (
+                <Hinted
+                  disabled={empty}
+                  hint={
+                    <>
+                      Печать КП <Kbd>{MOD} P</Kbd>
+                    </>
+                  }
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Печать КП (${MOD}+P)`}
+                    disabled={empty}
+                    onClick={() => printClient()}
+                    className="ml-1 text-foreground/70"
+                  >
+                    <Printer />
+                  </Button>
+                </Hinted>
+              )}
+            </>
+          )}
+          <MoreMenu compact={compact} />
+        </div>
         <FilePickers />
       </div>
-      {compact && pills && <StagePills className="gap-1 overflow-x-auto px-4 pb-2" />}
+      {!roomy && pills && <StagePills className="mx-4 mb-2 w-fit max-w-[calc(100%-2rem)] overflow-x-auto" />}
     </header>
   );
 }

@@ -1,4 +1,5 @@
-// «Параметры» в карточке: материал, толщина, кол-во, гибы — с отметками ИИ и подписью, откуда значение.
+// «Параметры» в карточке: материал, толщина, кол-во, гибы — с отметками ИИ и подписью, откуда значение
+// (подписи — справа, одной колонкой, чтобы поля читались ровным столбцом).
 import type { ReactElement, ReactNode } from 'react';
 import type { AiChange, AiField } from '@/ai/apply.ts';
 import type { AiSuggestion, AiSuggestionKind } from '@/core/ai.ts';
@@ -8,11 +9,14 @@ import { formatAiValue } from '@/components/common/aiFormat.ts';
 import { MaterialSelect } from '@/components/common/MaterialSelect.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
 import { ThicknessPicker } from '@/components/common/ThicknessPicker.tsx';
+import { ScanLine } from 'lucide-react';
+import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
 import { originOf } from '@/provenance.ts';
 import { editPosition } from '@/store/actions.ts';
 import { useStore } from '@/store/store.ts';
 import { ProvenanceTag } from './ProvenanceTag.tsx';
+import { CHIP, Section } from './Section.tsx';
 
 const KIND: Record<'materialId' | 'thickness' | 'qty' | 'bends', AiSuggestionKind> = { materialId: 'material', thickness: 'thickness', qty: 'qty', bends: 'bends' };
 
@@ -39,10 +43,11 @@ function Marks({ id, field, changes, offers }: { id: string; field: keyof typeof
 function Row({ label, focusKey, htmlFor, children }: { label: string; focusKey: string; htmlFor?: string; children: ReactNode }): ReactElement {
   return (
     <>
-      <label htmlFor={htmlFor} className="pt-1.5 text-sm text-muted-foreground">
+      {/* высота строки = высота поля: подпись по центру первой строки и на сенсорном экране (поля h-9) */}
+      <label htmlFor={htmlFor} className="text-[13px] leading-8 text-muted-foreground pointer-coarse:leading-9">
         {label}
       </label>
-      <div data-sheet-focus={focusKey} className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+      <div data-sheet-focus={focusKey} className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 pointer-coarse:min-h-9">
         {children}
       </div>
     </>
@@ -61,21 +66,18 @@ export function ParamsSection({ base, pos, changes, offers }: ParamsSectionProps
   const id = base.id;
   const has = (f: AiField) => changes.some((c) => c.field === f);
   return (
-    <section aria-labelledby="params-h" className="space-y-3">
-      <h3 id="params-h" className="text-sm font-semibold">
-        Параметры
-      </h3>
-      <div className="grid grid-cols-[110px_1fr] items-start gap-x-3 gap-y-2.5">
+    <Section headingId="params-h" title="Параметры">
+      <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:grid-cols-[6.5rem_minmax(0,30rem)]">
         <Row label="Материал" focusKey="material">
           <MaterialSelect
             value={pos.materialId}
             guessed={pos.guessed.material}
             ai={has('materialId')}
             onChange={(materialId) => editPosition(id, { materialId })}
-            className="w-56"
+            className="w-56 max-w-full"
           />
           <Marks id={id} field="materialId" changes={changes} offers={offers} />
-          <ProvenanceTag origin={originOf(base, 'material', changes, requestLines)} />
+          <ProvenanceTag origin={originOf(base, 'material', changes, requestLines)} className="ml-auto" />
         </Row>
         <Row label="Толщина" focusKey="thickness">
           <ThicknessPicker
@@ -87,7 +89,7 @@ export function ParamsSection({ base, pos, changes, offers }: ParamsSectionProps
             className="w-28"
           />
           <Marks id={id} field="thickness" changes={changes} offers={offers} />
-          <ProvenanceTag origin={originOf(base, 'thickness', changes, requestLines)} />
+          <ProvenanceTag origin={originOf(base, 'thickness', changes, requestLines)} className="ml-auto" />
         </Row>
         <Row label="Кол-во" focusKey="qty">
           <NumInput
@@ -101,7 +103,7 @@ export function ParamsSection({ base, pos, changes, offers }: ParamsSectionProps
             className="w-28"
           />
           <Marks id={id} field="qty" changes={changes} offers={offers} />
-          <ProvenanceTag origin={originOf(base, 'qty', changes, requestLines)} />
+          <ProvenanceTag origin={originOf(base, 'qty', changes, requestLines)} className="ml-auto" />
         </Row>
         <Row label="Гибы" focusKey="bends">
           <NumInput
@@ -116,9 +118,12 @@ export function ParamsSection({ base, pos, changes, offers }: ParamsSectionProps
           </span>
           <NumInput value={pos.bendLength} suffix="мм" onChange={(v) => editPosition(id, { bendLength: v })} aria-label="Длина гиба, мм" className="w-28" />
           <Marks id={id} field="bends" changes={changes} offers={offers} />
-          <span className="text-xs text-muted-foreground">линий гиба в файле: {pos.detectedBends}</span>
+          <span className={cn(CHIP, 'ml-auto bg-muted text-muted-foreground')}>
+            <ScanLine aria-hidden />
+            линий гиба в файле: {pos.detectedBends}
+          </span>
         </Row>
       </div>
-    </section>
+    </Section>
   );
 }

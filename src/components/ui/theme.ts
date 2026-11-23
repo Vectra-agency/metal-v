@@ -25,7 +25,19 @@ let theme: Theme = typeof window === 'undefined' ? 'system' : stored();
 
 function paint(dark: boolean): void {
   const root = document.documentElement;
+  // цвет строки состояния браузера на телефоне — в цвет фона выбранной темы (а не только темы ОС)
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+    m.content = dark ? '#0f1116' : '#f7f8fa';
+  });
+  if (root.classList.contains('dark') === dark) return;
+  // на время смены темы — без переходов: иначе кнопки и поля перекрашиваются с задержкой, а фон — сразу
+  const style = document.createElement('style');
+  style.textContent = '*,*::before,*::after{transition:none!important}';
+  document.head.appendChild(style);
   root.classList.toggle('dark', dark);
+  // браузер должен применить новые цвета до того, как переходы вернутся
+  void window.getComputedStyle(document.body).opacity;
+  requestAnimationFrame(() => style.remove());
 }
 
 function apply(): void {

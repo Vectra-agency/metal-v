@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
+import { StatusIcon } from '@/components/common/StatusIcon.tsx';
+import { ChevronDown } from '@/components/common/icons.ts';
 import { Ruler, ScanSearch } from 'lucide-react';
 import type { PdfMeta } from '@/core/pdfAnalyze.ts';
 import { kg, n1, NBSP } from '@/format.ts';
@@ -12,6 +14,7 @@ import { manualPosition, type OrderPosition } from '@/order.ts';
 import { geometryPatch, pdfCheck } from '@/pdfImport.ts';
 import { editPosition, openDialog } from '@/store/actions.ts';
 import { scaleLabel } from './PdfDrawingView.tsx';
+import { Kv, KvGrid, Section } from './Section.tsx';
 
 /** Предупреждения, которые снимает выбор вида/исполнения на чертеже */
 export const VIEW_WARN = /таблица исполнений|Масштаб вида|обрывом/;
@@ -65,9 +68,9 @@ export function ManualDims({ p, autoFocus, onDone }: ManualDimsProps): ReactElem
     });
     onDone?.();
   };
-  const field = 'flex flex-col gap-1 text-xs text-muted-foreground';
+  const field = 'flex flex-col gap-1.5 text-xs font-medium text-muted-foreground';
   return (
-    <div ref={box} data-sheet-focus="dims" className="space-y-2 rounded-md border border-dashed p-3">
+    <div ref={box} data-sheet-focus="dims" className="animate-fade-up space-y-3 rounded-xl bg-surface px-3.5 py-3 ring-1 ring-foreground/5 ring-inset">
       <p className="text-xs text-muted-foreground">Прямоугольник по габариту с круглыми отверстиями — если контур не распознался.</p>
       <div className="flex flex-wrap items-end gap-3">
         <label className={field}>
@@ -86,7 +89,7 @@ export function ManualDims({ p, autoFocus, onDone }: ManualDimsProps): ReactElem
           Ø
           <NumInput value={dims.holeD} suffix="мм" aria-label="Диаметр отверстий, мм" onChange={(v) => setDims({ ...dims, holeD: v })} onEnter={() => {}} className="w-24" />
         </label>
-        <Button size="sm" disabled={!dims.width || !dims.height} onClick={apply}>
+        <Button disabled={!dims.width || !dims.height} onClick={apply} className="pointer-coarse:h-9">
           Применить габарит
         </Button>
       </div>
@@ -113,68 +116,71 @@ export function PdfBlock({ base, pos, focusDims }: PdfBlockProps): ReactElement 
   const meta = pdf.meta;
   const c = pdfCheck(pos);
   const heading = pdf.geometryFromPdf ? 'Распознано из PDF' : scan ? 'PDF-скан' : 'Данные из PDF';
+  const mass = c && c.status !== 'unknown' ? c : null;
   return (
-    <section aria-labelledby="pdf-h" className="space-y-2 text-sm">
-      <h3 id="pdf-h" className="text-sm font-semibold">
-        {heading}
-      </h3>
-      {!scan && (
-        <p>
-          {pdf.geometryFromPdf ? (
-            <>
-              Вид на стр. {meta.page + 1}, масштаб {scaleLabel(meta.scale)} <span className="text-muted-foreground">({meta.scaleWhy})</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">Контур — из DXF; из PDF взяты гибы, материал и масса для сверки.</span>
-          )}
-        </p>
-      )}
-      {(meta.title.materialText || meta.title.thickness) && (
-        <p className="text-muted-foreground">
-          Штамп: {meta.title.materialText ?? '—'}
-          {meta.title.thickness ? `, лист ${n1(meta.title.thickness)}${NBSP}мм` : ''}
-        </p>
-      )}
-      {c && c.status !== 'unknown' && (
-        <p className={cn(c.status === 'ok' ? 'text-ok' : c.status === 'warn' ? 'text-warn' : 'text-danger')}>
-          Масса: по контуру {kg(c.calc)}, по чертежу {kg(c.drawing!)}
-          {c.status === 'ok' ? ' — совпадает ✓' : ` — расхождение ${n1(Math.abs((c.ratio! - 1) * 100))}${NBSP}%, проверьте вид и масштаб`}
-          {c.densityNote && <span className="text-muted-foreground"> ({c.densityNote})</span>}
-        </p>
-      )}
-      {meta.table && meta.table.rows.length > 0 && (
-        <div data-sheet-focus="variant" className="flex flex-wrap items-center gap-2">
-          <span className="text-muted-foreground">Исполнение по таблице</span>
-          <Select value={String(meta.row)} onValueChange={(v) => applyVariant(base, { ...meta, row: Number(v) })}>
-            <SelectTrigger size="sm" aria-label="Исполнение по таблице" className="min-w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper" align="start">
-              <SelectItem value="-1">как нарисовано</SelectItem>
-              {meta.table.rows.map((r, i) => (
-                <SelectItem key={i} value={String(i)}>
-                  {r.designation}
-                  {r.values.mass ? ` — ${n1(r.values.mass)}${NBSP}кг` : ''}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {pdf.notes.length > 0 && <p className="text-xs text-muted-foreground">{pdf.notes.join('; ')}</p>}
+    <Section headingId="pdf-h" title={heading} className="text-sm">
+      {!scan && !pdf.geometryFromPdf && <p className="-mt-1 text-[13px] text-muted-foreground">Контур — из DXF; из PDF взяты гибы, материал и масса для сверки.</p>}
+      <KvGrid>
+        {!scan && pdf.geometryFromPdf && (
+          <Kv label="Вид">
+            стр. {meta.page + 1}, масштаб {scaleLabel(meta.scale)} <span className="text-muted-foreground">({meta.scaleWhy})</span>
+          </Kv>
+        )}
+        {(meta.title.materialText || meta.title.thickness) && (
+          <Kv label="Штамп">
+            {meta.title.materialText ?? '—'}
+            {meta.title.thickness ? `, лист ${n1(meta.title.thickness)}${NBSP}мм` : ''}
+          </Kv>
+        )}
+        {mass && (
+          <Kv label="Масса" className={cn(mass.status === 'ok' ? 'text-ok' : mass.status === 'warn' ? 'text-warn' : 'text-danger')}>
+            <span className="inline-flex items-start gap-1.5">
+              <StatusIcon kind={mass.status === 'ok' ? 'ok' : mass.status === 'warn' ? 'check' : 'problem'} className="mt-0.5 shrink-0" />
+              <span>
+                по контуру {kg(mass.calc)}, по чертежу {kg(mass.drawing!)}
+                {mass.status === 'ok' ? ' — совпадает' : ` — расхождение ${n1(Math.abs((mass.ratio! - 1) * 100))}${NBSP}%, проверьте вид и масштаб`}
+                {mass.densityNote && <span className="text-muted-foreground"> ({mass.densityNote})</span>}
+              </span>
+            </span>
+          </Kv>
+        )}
+        {meta.table && meta.table.rows.length > 0 && (
+          <div className="contents">
+            <dt className="text-[13px] leading-8 text-muted-foreground pointer-coarse:leading-9">Исполнение</dt>
+            <dd data-sheet-focus="variant" className="min-w-0">
+              <Select value={String(meta.row)} onValueChange={(v) => applyVariant(base, { ...meta, row: Number(v) })}>
+                <SelectTrigger aria-label="Исполнение по таблице" className="w-full max-w-80">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  <SelectItem value="-1">как нарисовано</SelectItem>
+                  {meta.table.rows.map((r, i) => (
+                    <SelectItem key={i} value={String(i)}>
+                      {r.designation}
+                      {r.values.mass ? ` — ${n1(r.values.mass)}${NBSP}кг` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </dd>
+          </div>
+        )}
+      </KvGrid>
+      {pdf.notes.length > 0 && <p className="text-xs leading-relaxed text-muted-foreground">{pdf.notes.join('; ')}</p>}
       <div className="flex flex-wrap gap-2 pt-1">
         {!scan && (
-          <Button size="sm" variant="outline" onClick={() => openDialog({ kind: 'pdfReview', id: base.id })}>
+          <Button variant="outline" onClick={() => openDialog({ kind: 'pdfReview', id: base.id })} className="pointer-coarse:h-9">
             <ScanSearch />
             Открыть чертёж и проверить
           </Button>
         )}
-        <Button size="sm" variant="ghost" aria-expanded={manual} onClick={() => setManual((v) => !v)}>
+        <Button variant="ghost" aria-expanded={manual} onClick={() => setManual((v) => !v)} className="pointer-coarse:h-9">
           <Ruler />
           Габарит вручную
+          <ChevronDown aria-hidden className={cn('size-3.5 opacity-60 transition-transform duration-200 ease-out-soft', manual && 'rotate-180')} />
         </Button>
       </div>
       {manual && <ManualDims p={base} autoFocus={focusDims} onDone={() => setManual(false)} />}
-    </section>
+    </Section>
   );
 }

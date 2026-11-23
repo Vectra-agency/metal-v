@@ -1,19 +1,22 @@
 // «Проверка DXF» в карточке позиции: ошибки (цена не считается, пока не «Считать как есть»), что поправить для цеха,
 // к сведению, самое маленькое отверстие и самая узкая перемычка против толщины, и где это на контуре (кружки).
+// Итог проверки — значком справа от заголовка.
 import type { ReactElement } from 'react';
 import { Button } from '@/components/ui/button.tsx';
-import { CircleCheck, Info, OctagonAlert, TriangleAlert } from '@/components/common/icons.ts';
+import { Info, OctagonAlert, TriangleAlert } from '@/components/common/icons.ts';
 import { PartPreview, type PreviewMark } from '@/components/common/PartPreview.tsx';
+import { StatusIcon } from '@/components/common/StatusIcon.tsx';
 import type { DxfIssue } from '@/core/dxfCheck.ts';
 import { n1, NBSP } from '@/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
 import { acceptDxf } from '@/store/actions.ts';
+import { CHIP, Section, Stat } from './Section.tsx';
 
 function IssueList({ items, tone }: { items: DxfIssue[]; tone: 'error' | 'warn' | 'info' }): ReactElement {
   const Icon = tone === 'error' ? OctagonAlert : tone === 'warn' ? TriangleAlert : Info;
   return (
-    <ul className="space-y-1">
+    <ul className="space-y-1.5">
       {items.map((x, i) => (
         <li key={i} className="flex items-start gap-2">
           <Icon aria-hidden className={cn('mt-0.5 size-4 shrink-0', tone === 'error' ? 'text-danger' : tone === 'warn' ? 'text-warn' : 'text-muted-foreground')} />
@@ -37,20 +40,36 @@ export function DxfCheckSection({ base, pos }: { base: OrderPosition; pos: Order
   if (holeThin && c.minHole) marks.push({ at: c.minHole.at, level: 'warn' });
   if (bridgeThin && c.minBridge) marks.push({ at: c.minBridge.at, level: 'warn' });
   const clean = !errors.length && !warns.length;
+  // итог справа от заголовка: значок + слово (не только цвет)
+  const verdict = errors.length
+    ? base.dxfAccepted
+      ? { kind: 'check' as const, text: 'посчитан как есть', tone: 'bg-warn-soft text-warn ring-warn/30' }
+      : { kind: 'problem' as const, text: 'ошибка в файле', tone: 'bg-danger-soft text-danger ring-danger/25' }
+    : warns.length
+      ? { kind: 'check' as const, text: 'есть что поправить', tone: 'bg-warn-soft text-warn ring-warn/30' }
+      : { kind: 'ok' as const, text: 'в порядке', tone: 'bg-ok-soft text-ok ring-ok/25' };
 
   return (
-    <section aria-labelledby="dxf-h" data-sheet-focus="dxf" className="space-y-3">
-      <h3 id="dxf-h" className="text-sm font-semibold">
-        Проверка DXF
-      </h3>
-
+    <Section
+      headingId="dxf-h"
+      title="Проверка DXF"
+      data-sheet-focus="dxf"
+      aside={
+        <span className={cn(CHIP, 'ring-1 ring-inset', verdict.tone)}>
+          <StatusIcon kind={verdict.kind} label={verdict.text} className="[&>svg]:size-3" />
+        </span>
+      }
+    >
       {errors.length > 0 && (
-        <div className={cn('space-y-2 rounded-md border p-3 text-sm', base.dxfAccepted ? 'border-warn/40 bg-warn-soft' : 'border-danger/40 bg-danger-soft')}>
-          <p className="font-medium">
-            {base.dxfAccepted ? 'Файл с ошибкой — посчитан как есть, проверьте цену' : 'Файл с ошибкой — цена позиции не считается'}
-          </p>
+        <div
+          className={cn(
+            'space-y-2.5 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset',
+            base.dxfAccepted ? 'bg-warn-soft ring-warn/30' : 'bg-danger-soft ring-danger/25',
+          )}
+        >
+          <p className="font-medium">{base.dxfAccepted ? 'Файл с ошибкой — посчитан как есть, проверьте цену' : 'Файл с ошибкой — цена позиции не считается'}</p>
           <IssueList items={errors} tone="error" />
-          <div className="flex flex-wrap items-center gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-0.5">
             {base.dxfAccepted ? (
               <Button size="sm" variant="outline" onClick={() => acceptDxf(base.id, false)}>
                 Снова не считать
@@ -60,52 +79,48 @@ export function DxfCheckSection({ base, pos }: { base: OrderPosition; pos: Order
                 Считать как есть
               </Button>
             )}
-            <span className="text-xs text-muted-foreground">Лучше попросить у клиента исправленный файл: цех его тоже не примет.</span>
+            <span className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Лучше попросить у клиента исправленный файл: цех его тоже не примет.</span>
           </div>
         </div>
       )}
 
       {warns.length > 0 && (
-        <div className="space-y-1.5 text-sm">
-          <p className="text-xs font-medium text-muted-foreground">Цена считается, но для цеха файл стоит поправить</p>
+        <div className="space-y-2 text-sm">
+          <p className="label-caps">Цена считается, но для цеха файл стоит поправить</p>
           <IssueList items={warns} tone="warn" />
         </div>
       )}
 
       {clean && (
         <p className="flex items-start gap-2 text-sm">
-          <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" />
+          <StatusIcon kind="ok" className="mt-0.5 text-base" />
           Контур замкнут, без самопересечений, 3D, дублей и мусора — файл годится для станка.
         </p>
       )}
 
       {(c.minHole || c.minBridge) && (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-sm">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-2">
           {c.minHole && (
-            <div className="contents">
-              <dt className="text-muted-foreground">Самое маленькое отверстие</dt>
-              <dd className={cn('tabular-nums', holeThin && 'text-warn')}>
-                {n1(c.minHole.d)}
-                {NBSP}мм{holeThin ? ` — меньше толщины ${n1(t)}${NBSP}мм` : ''}
-              </dd>
-            </div>
+            <Stat label="Самое маленькое отверстие" tone={holeThin ? 'text-warn' : undefined}>
+              {n1(c.minHole.d)}
+              {NBSP}мм{holeThin ? ` — меньше толщины ${n1(t)}${NBSP}мм` : ''}
+            </Stat>
           )}
           {c.minBridge && (
-            <div className="contents">
-              <dt className="text-muted-foreground">Самая узкая перемычка</dt>
-              <dd className={cn('tabular-nums', bridgeThin && 'text-warn')}>
-                {n1(c.minBridge.d)}
-                {NBSP}мм{bridgeThin ? ` — уже толщины ${n1(t)}${NBSP}мм` : ''}
-              </dd>
-            </div>
+            <Stat label="Самая узкая перемычка" tone={bridgeThin ? 'text-warn' : undefined}>
+              {n1(c.minBridge.d)}
+              {NBSP}мм{bridgeThin ? ` — уже толщины ${n1(t)}${NBSP}мм` : ''}
+            </Stat>
           )}
         </dl>
       )}
 
       {marks.length > 0 && (
-        <figure className="space-y-1.5">
-          <PartPreview preview={base.preview} size="large" showIgnored marks={marks} />
-          <figcaption className="text-xs text-muted-foreground">Кружки — где ошибки и замечания на контуре.</figcaption>
+        <figure className="space-y-2">
+          <div className="rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset">
+            <PartPreview preview={base.preview} size="large" showIgnored marks={marks} className="bg-transparent" />
+          </div>
+          <figcaption className="px-0.5 text-xs text-muted-foreground">Кружки — где ошибки и замечания на контуре.</figcaption>
         </figure>
       )}
 
@@ -114,6 +129,6 @@ export function DxfCheckSection({ base, pos }: { base: OrderPosition; pos: Order
           <IssueList items={infos} tone="info" />
         </div>
       )}
-    </section>
+    </Section>
   );
 }

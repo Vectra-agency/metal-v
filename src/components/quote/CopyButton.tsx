@@ -3,7 +3,14 @@
 import type { ReactElement } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group.tsx';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu.tsx';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { cn } from '@/lib/utils.ts';
 import { ChevronDown, Copy, FileSpreadsheet } from '@/components/common/icons.ts';
@@ -61,7 +68,9 @@ export function CopyButton({ size = 'default', variant = 'default', withMenu = t
           main
         )}
       </TooltipTrigger>
-      <TooltipContent side="bottom">{empty ? 'Нет позиций' : HINT}</TooltipContent>
+      <TooltipContent side="bottom" className="max-w-64 text-pretty">
+        {empty ? 'Нет позиций' : HINT}
+      </TooltipContent>
     </Tooltip>
   );
 
@@ -70,14 +79,22 @@ export function CopyButton({ size = 'default', variant = 'default', withMenu = t
   return (
     <ButtonGroup className={className}>
       {withTip}
-      {variant === 'default' && <ButtonGroupSeparator className="bg-primary-foreground/25" />}
+      {variant === 'default' && <ButtonGroupSeparator className="bg-primary-foreground/20" />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size={sm ? 'icon-sm' : 'icon'} variant={variant} disabled={empty} aria-label="Другие способы отправки клиенту">
+          <Button
+            size={sm ? 'icon-sm' : 'icon'}
+            variant={variant}
+            disabled={empty}
+            aria-label="Другие способы отправки клиенту"
+            // стрелка поворачивается, пока меню открыто
+            className={cn(sm ? 'w-6' : 'w-7', '[&_svg]:transition-transform [&_svg]:duration-200 aria-expanded:[&_svg]:rotate-180')}
+          >
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto min-w-72">
+          <DropdownMenuLabel>Другие способы отправки</DropdownMenuLabel>
           <DropdownMenuItem onSelect={() => void copyForClient('table')}>
             <Table2 />
             Скопировать таблицей (для Excel)
@@ -85,7 +102,14 @@ export function CopyButton({ size = 'default', variant = 'default', withMenu = t
           <DropdownMenuItem disabled={!questions} onSelect={() => void copyForClient('questions')}>
             <MessageCircleQuestionMark />
             Скопировать с вопросами клиенту
-            <span className="ml-auto pl-3 text-xs text-muted-foreground tabular-nums">{questions || 'нет'}</span>
+            <span
+              className={cn(
+                'ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums',
+                questions ? 'bg-ai-soft text-ai' : 'text-muted-foreground',
+              )}
+            >
+              {questions || 'нет'}
+            </span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => downloadClientCsv()}>

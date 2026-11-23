@@ -7,7 +7,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/inter/opsz.css"; /* wght + opsz: крупные числа — дисплейный рисунок Inter */
 
 /* свои цвета всегда в сборке — и для классов, собранных в коде (`bg-${category}`), которых Tailwind не видит */
 @source inline("{bg,text,border,fill,stroke}-{metal,cut,bend,extra,delivery}");
@@ -81,46 +81,79 @@
   --color-ai: var(--ai);
   --color-ai-foreground: var(--ai-foreground);
   --color-ai-soft: var(--ai-soft);
+
+  /* поверхности: фон страницы чуть темнее карточек; bg-surface — приподнятая плашка внутри карточки */
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+
+  /* тени — свои для светлой и тёмной темы (--elev-*), shadow-xs … shadow-2xl */
+  --shadow-2xs: var(--elev-2xs);
+  --shadow-xs: var(--elev-xs);
+  --shadow-sm: var(--elev-sm);
+  --shadow-md: var(--elev-md);
+  --shadow-lg: var(--elev-lg);
+  --shadow-xl: var(--elev-xl);
+  --shadow-2xl: var(--elev-2xl);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* светлая тема; в комментариях — исходные цвета прежнего интерфейса */
+/* Светлая тема. Нейтральные — холодный графит (оттенок 265), фон страницы чуть темнее белых карточек:
+   слои читаются без толстых рамок. Цвет несёт смысл: синий — металл и фокус, остальные — категории и статусы;
+   основная кнопка — графит. */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
   /* липкие слои: шапка и полоса итогов (ui-spec §2.1) */
   --header-h: 3.5rem;
   --strip-h: 2.75rem;
-  --background: oklch(0.991 0.001 106.4); /* #fcfcfb */
-  --foreground: oklch(0.182 0.002 106.6); /* #121211 */
+  --background: oklch(0.982 0.003 265); /* #f7f8fa — фон страницы */
+  --foreground: oklch(0.2 0.012 265); /* #15171d */
+  --surface: oklch(0.972 0.004 265); /* #f2f3f6 — плашка внутри карточки */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.182 0.002 106.6);
+  --card-foreground: oklch(0.2 0.012 265);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.182 0.002 106.6);
-  --primary: oklch(0.226 0.004 106.7); /* #1c1c1a — графит: цвет несёт смысл (синий — только фокус и металл) */
-  --primary-foreground: oklch(0.991 0.001 106.4);
-  --secondary: oklch(0.952 0.004 91.4); /* #f0efec */
-  --secondary-foreground: oklch(0.226 0.004 106.7); /* #1c1c1a */
-  --muted: oklch(0.964 0.003 106.4); /* #f3f3f1 */
-  --muted-foreground: oklch(0.495 0.008 97.5); /* #63625d */
-  --accent: oklch(0.952 0.004 91.4); /* #f0efec */
-  --accent-foreground: oklch(0.226 0.004 106.7);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.912 0.007 97.4); /* #e3e2dd */
-  --input: oklch(0.861 0.008 91.5); /* #d3d1cb */
-  --ring: oklch(0.56 0.163 255.5);
+  --popover-foreground: oklch(0.2 0.012 265);
+  --primary: oklch(0.225 0.014 265); /* #181b22 — графит */
+  --primary-foreground: oklch(0.985 0.002 265);
+  --secondary: oklch(0.955 0.005 265); /* #eef0f3 */
+  --secondary-foreground: oklch(0.225 0.014 265);
+  --muted: oklch(0.962 0.004 265); /* #f1f2f5 */
+  --muted-foreground: oklch(0.5 0.014 265); /* #666a75 — AA на белом и на muted */
+  --accent: oklch(0.955 0.005 265);
+  --accent-foreground: oklch(0.225 0.014 265);
+  --destructive: oklch(0.56 0.21 25);
+  --border: oklch(0.915 0.006 265); /* #e3e5ea */
+  --input: oklch(0.875 0.008 265); /* #d5d8df */
+  --ring: oklch(0.58 0.17 258);
+  --brand: oklch(0.56 0.17 256); /* марка — «металл» */
+  --brand-foreground: oklch(1 0 0);
   --chart-1: var(--metal);
   --chart-2: var(--cut);
   --chart-3: var(--bend);
   --chart-4: var(--extra);
   --chart-5: var(--delivery);
-  --sidebar: oklch(0.976 0.003 106.4); /* #f7f7f5 */
-  --sidebar-foreground: oklch(0.182 0.002 106.6);
-  --sidebar-primary: oklch(0.226 0.004 106.7);
-  --sidebar-primary-foreground: oklch(0.991 0.001 106.4);
-  --sidebar-accent: oklch(0.937 0.005 95.1); /* #ebeae6 */
-  --sidebar-accent-foreground: oklch(0.226 0.004 106.7);
-  --sidebar-border: oklch(0.912 0.007 97.4);
-  --sidebar-ring: oklch(0.56 0.163 255.5);
+  --sidebar: oklch(0.975 0.003 265);
+  --sidebar-foreground: oklch(0.2 0.012 265);
+  --sidebar-primary: oklch(0.225 0.014 265);
+  --sidebar-primary-foreground: oklch(0.985 0.002 265);
+  --sidebar-accent: oklch(0.945 0.006 265);
+  --sidebar-accent-foreground: oklch(0.225 0.014 265);
+  --sidebar-border: oklch(0.915 0.006 265);
+  --sidebar-ring: oklch(0.58 0.17 258);
+
+  /* тени: мягкие, многослойные, с холодным оттенком */
+  --elev-2xs: 0 1px 0 0 oklch(0.2 0.02 265 / 0.04);
+  --elev-xs: 0 1px 2px 0 oklch(0.2 0.02 265 / 0.06);
+  --elev-sm: 0 1px 3px 0 oklch(0.2 0.02 265 / 0.07), 0 1px 2px -1px oklch(0.2 0.02 265 / 0.07);
+  --elev-md: 0 4px 10px -2px oklch(0.2 0.02 265 / 0.08), 0 2px 4px -2px oklch(0.2 0.02 265 / 0.06);
+  --elev-lg: 0 12px 28px -6px oklch(0.2 0.02 265 / 0.13), 0 4px 10px -4px oklch(0.2 0.02 265 / 0.07);
+  --elev-xl: 0 24px 48px -12px oklch(0.2 0.02 265 / 0.18), 0 8px 16px -8px oklch(0.2 0.02 265 / 0.08);
+  --elev-2xl: 0 32px 72px -16px oklch(0.2 0.02 265 / 0.28);
+  /* блик сверху на основной кнопке */
+  --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.14);
 
   --metal: oklch(0.575 0.163 255.5); /* #2a78d6 */
   --cut: oklch(0.671 0.175 40.6); /* #eb6834 */
@@ -145,35 +178,47 @@
   --ai-soft: oklch(0.95 0.025 301.1); /* #f1ebfd */
 }
 
-/* тёмная тема */
+/* тёмная тема: глубокий графит, карточки светлее фона, рамки — тонкие светлые линии */
 .dark {
   color-scheme: dark;
-  --background: oklch(0.182 0.002 106.6); /* #121211 */
-  --foreground: oklch(0.952 0.004 91.4); /* #f0efec */
-  --card: oklch(0.217 0.002 106.6); /* #1a1a19 */
-  --card-foreground: oklch(0.952 0.004 91.4);
-  --popover: oklch(0.251 0.004 106.7); /* #222220 */
-  --popover-foreground: oklch(0.952 0.004 91.4);
-  --primary: oklch(0.952 0.004 91.4); /* #f0efec — светлый графит, текст на нём тёмный */
-  --primary-foreground: oklch(0.226 0.004 106.7);
-  --secondary: oklch(0.292 0.004 106.6); /* #2c2c2a */
-  --secondary-foreground: oklch(0.952 0.004 91.4);
-  --muted: oklch(0.26 0.004 106.7); /* #242422 */
-  --muted-foreground: oklch(0.711 0.011 100.9); /* #a3a29a */
-  --accent: oklch(0.292 0.004 106.6); /* #2c2c2a */
-  --accent-foreground: oklch(0.952 0.004 91.4);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.68 0.14 255);
-  --sidebar: oklch(0.2 0.002 106.6); /* #161615 */
-  --sidebar-foreground: oklch(0.952 0.004 91.4);
-  --sidebar-primary: oklch(0.952 0.004 91.4);
-  --sidebar-primary-foreground: oklch(0.226 0.004 106.7);
-  --sidebar-accent: oklch(0.292 0.004 106.6);
-  --sidebar-accent-foreground: oklch(0.952 0.004 91.4);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.68 0.14 255);
+  --background: oklch(0.158 0.007 265); /* #0f1116 */
+  --foreground: oklch(0.955 0.004 265); /* #eef0f4 */
+  --surface: oklch(0.25 0.01 265); /* #20232b — заметна и на карточке, и во всплывающих панелях */
+  --card: oklch(0.192 0.008 265); /* #16191f */
+  --card-foreground: oklch(0.955 0.004 265);
+  --popover: oklch(0.215 0.009 265); /* #1a1d24 */
+  --popover-foreground: oklch(0.955 0.004 265);
+  --primary: oklch(0.955 0.004 265); /* светлый графит, текст на нём тёмный */
+  --primary-foreground: oklch(0.2 0.012 265);
+  --secondary: oklch(0.26 0.009 265); /* #23262e */
+  --secondary-foreground: oklch(0.955 0.004 265);
+  --muted: oklch(0.24 0.009 265); /* #1f222a */
+  --muted-foreground: oklch(0.715 0.012 265); /* #a5a9b4 */
+  --accent: oklch(0.265 0.01 265);
+  --accent-foreground: oklch(0.955 0.004 265);
+  --destructive: oklch(0.7 0.18 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.68 0.15 258);
+  --brand: oklch(0.64 0.16 256);
+  --brand-foreground: oklch(0.16 0.02 265);
+  --sidebar: oklch(0.175 0.008 265);
+  --sidebar-foreground: oklch(0.955 0.004 265);
+  --sidebar-primary: oklch(0.955 0.004 265);
+  --sidebar-primary-foreground: oklch(0.2 0.012 265);
+  --sidebar-accent: oklch(0.26 0.009 265);
+  --sidebar-accent-foreground: oklch(0.955 0.004 265);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: oklch(0.68 0.15 258);
+
+  --elev-2xs: 0 1px 0 0 oklch(0 0 0 / 0.3);
+  --elev-xs: 0 1px 2px 0 oklch(0 0 0 / 0.35);
+  --elev-sm: 0 1px 3px 0 oklch(0 0 0 / 0.4), 0 1px 2px -1px oklch(0 0 0 / 0.4);
+  --elev-md: 0 4px 12px -2px oklch(0 0 0 / 0.45), 0 2px 4px -2px oklch(0 0 0 / 0.35);
+  --elev-lg: 0 14px 32px -8px oklch(0 0 0 / 0.55), 0 4px 10px -4px oklch(0 0 0 / 0.4);
+  --elev-xl: 0 24px 56px -12px oklch(0 0 0 / 0.65), 0 8px 16px -8px oklch(0 0 0 / 0.45);
+  --elev-2xl: 0 32px 80px -16px oklch(0 0 0 / 0.75);
+  --button-highlight: inset 0 1px 0 0 oklch(1 0 0 / 0.35);
 
   --metal: oklch(0.622 0.161 255.1); /* #3987e5 */
   --cut: oklch(0.622 0.173 40.1); /* #d95926 */
@@ -202,16 +247,179 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    /* тонкие полосы прокрутки в цвет темы */
+    scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;
+  }
   body {
     @apply bg-background text-sm text-foreground antialiased;
+    font-optical-sizing: auto;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--ring) 24%, transparent);
+  }
+  * {
+    scrollbar-width: thin;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+    background-color: color-mix(in oklch, var(--foreground) 20%, transparent);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in oklch, var(--foreground) 34%, transparent);
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
   button:not(:disabled),
   [role='button']:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
+}
+
+/* Карточка-поверхность: белая плашка с тонкой рамкой и мягкой тенью (как <Card>) — для своих блоков */
+@utility surface-card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border-radius: calc(var(--radius) * 1.4);
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent),
+    var(--elev-xs);
+}
+
+/* Подпись секции/показателя: мелко, прописными, с разрядкой — «СЕБЕСТОИМОСТЬ», «ПОЗИЦИИ ГРУППЫ» */
+@utility label-caps {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+/* Крупные суммы: дисплейный рисунок, плотная разрядка, цифры одной ширины */
+@utility numeric-display {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+  font-feature-settings: 'tnum' 1, 'cv01' 1;
+}
+
+/* Фон «миллиметровка»: тонкая сетка для пустых экранов и зоны загрузки; гаснет к краям */
+@utility bg-blueprint {
+  background-image:
+    linear-gradient(to right, color-mix(in oklch, var(--foreground) 6%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklch, var(--foreground) 6%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at center, #000 40%, transparent 78%);
+}
+
+/* Точечная сетка — спокойнее миллиметровки */
+@utility bg-dots {
+  background-image: radial-gradient(color-mix(in oklch, var(--foreground) 14%, transparent) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* Мягкое появление блока (новые панели, карточки после загрузки) */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@utility animate-fade-up {
+  animation: fade-up 0.32s var(--ease-out-soft) both;
+}
+
+/* Появление без сдвига — для экранов с fixed-потомками (transform сдвинул бы нижнюю панель и полосу итогов) */
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@utility animate-fade-in {
+  animation: fade-in 0.32s var(--ease-out-soft) both;
+}
+
+/* Неопределённый прогресс: бегущий отрезок по тонкой дорожке (контейнер — relative overflow-hidden) */
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@utility animate-indeterminate {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: currentColor;
+  animation: indeterminate 1.2s ease-in-out infinite;
+}
+
+/* Бегущий блик для индикаторов «идёт работа» (этапы, анализ ИИ) */
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+@utility animate-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--foreground) 8%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* Уведомления (sonner): карточка с мягкой тенью, как всплывающие окна */
+.cn-toast[data-sonner-toast] {
+  border-radius: calc(var(--radius) * 1.4) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in oklch, var(--foreground) 8%, transparent),
+    var(--elev-lg) !important;
+  border: 0 !important;
+  font-family: var(--font-sans);
+}
+.cn-toast[data-sonner-toast] [data-title] {
+  font-weight: 600;
+}
+.cn-toast[data-sonner-toast] [data-description] {
+  color: var(--muted-foreground);
+}
+.cn-toast[data-sonner-toast] [data-button] {
+  border-radius: calc(var(--radius) * 0.8);
+  font-weight: 500;
 }
 
 /* Видимый фокус для своих фокусируемых элементов (строки, чипы, части на листах, плашки этапов) */

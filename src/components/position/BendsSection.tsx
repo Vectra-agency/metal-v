@@ -4,15 +4,26 @@
 import { useMemo, type ReactElement } from 'react';
 import type { AiChange } from '@/ai/apply.ts';
 import { bendSource } from '@/bends.ts';
-import { Badge } from '@/components/ui/badge.tsx';
 import { AiText } from '@/components/ai/AiText.tsx';
-import { Sparkles } from '@/components/common/icons.ts';
+import { CatDot } from '@/components/common/CostBar.tsx';
+import { Check, Sparkles, TriangleAlert, X } from '@/components/common/icons.ts';
 import { bendColor, PartPreview } from '@/components/common/PartPreview.tsx';
 import { n0, NBSP, plural } from '@/format.ts';
+import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
 import { useStore } from '@/store/store.ts';
+import { CHIP, Section } from './Section.tsx';
 
 const bendsWord = (n: number) => `${n}${NBSP}${plural(n, 'гиб', 'гиба', 'гибов')}`;
+
+/** Номер гиба — кружок цвета линии на эскизе */
+function BendNo({ i }: { i: number }): ReactElement {
+  return (
+    <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white tabular-nums shadow-2xs" style={{ background: bendColor(i) }}>
+      {i + 1}
+    </span>
+  );
+}
 
 export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos: OrderPosition; changes: AiChange[] }): ReactElement | null {
   const all = useStore((s) => s.order.positions);
@@ -31,81 +42,85 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
         ? `вручную: в файлах ${bendsWord(found)}`
         : 'вручную — в файлах линий гиба нет'
       : (src?.text ?? 'линий гиба не найдено');
+  const sameWhy = !!src && src.lines.length > 1 && src.lines.every((l) => l.why === src.lines[0].why);
 
   return (
-    <section aria-labelledby="bends-h" data-sheet-focus="bendlines" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 id="bends-h" className="text-sm font-semibold">
-          Гибы
-        </h3>
-        <span className="text-sm">
-          в расчёте <b className="font-semibold tabular-nums">{count}</b>
+    <Section
+      headingId="bends-h"
+      title="Гибы"
+      data-sheet-focus="bendlines"
+      aside={
+        <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
+          <CatDot cat="bend" />в расчёте <b className="font-semibold text-foreground tabular-nums">{count}</b>
         </span>
-      </div>
-      <p className="text-sm text-muted-foreground">Откуда: {origin}</p>
+      }
+    >
+      <p className="-mt-1 text-[13px] text-muted-foreground">Откуда: {origin}</p>
       {src?.kind === 'twin' && manual === false && src.lines.length > 0 && (
         <p className="text-xs text-muted-foreground">Ниже — вид исполнения {src.twin}: линии гиба взяты с него.</p>
       )}
 
       {src?.preview && (src.lines.length > 0 || src.rejected.length > 0) && (
-        <figure className="space-y-1.5">
-          <PartPreview preview={src.preview} size="large" numbered notBends />
-          <figcaption className="text-xs text-muted-foreground">
+        <figure className="space-y-2">
+          <div className="rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset">
+            <PartPreview preview={src.preview} size="large" numbered notBends className="bg-transparent" />
+          </div>
+          <figcaption className="px-0.5 text-xs text-muted-foreground">
             {src.kind === 'dxf' ? 'Контур из DXF' : 'Вид на чертеже PDF'}: гибы — цветом с номером, серым с «×» — линии, которые гибом не засчитаны.
           </figcaption>
         </figure>
       )}
 
-      {src && src.lines.length > 1 && src.lines.every((l) => l.why === src.lines[0].why) ? (
-        <div className="space-y-1.5 text-sm">
-          <ol className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Линии гиба">
+      {src && sameWhy ? (
+        <div className="space-y-2 text-sm">
+          <ol className="flex flex-wrap gap-1.5" aria-label="Линии гиба">
             {src.lines.map((l, i) => (
-              <li key={i} className="flex items-center gap-1.5 tabular-nums">
-                <span aria-hidden className="grid size-5 place-items-center rounded-full text-[11px] font-semibold text-white" style={{ background: bendColor(i) }}>
-                  {i + 1}
-                </span>
+              <li key={i} className="inline-flex h-7 items-center gap-1.5 rounded-full bg-surface pr-2.5 pl-1 tabular-nums ring-1 ring-foreground/5 ring-inset">
+                <BendNo i={i} />
                 <span className="sr-only">Гиб {i + 1}: </span>
                 {l.len > 0 ? `${n0(l.len)}${NBSP}мм` : '—'}
               </li>
             ))}
           </ol>
-          <p className="text-muted-foreground">Все {src.lines.length}: {src.lines[0].why}</p>
+          <p className="flex items-start gap-2 text-[13px] text-muted-foreground">
+            <Check aria-hidden className="mt-0.5 size-3.5 shrink-0 text-bend" />
+            <span>
+              Все {src.lines.length}: {src.lines[0].why}
+            </span>
+          </p>
         </div>
-      ) : src && src.lines.length > 0 && (
-        <ol className="space-y-1.5 text-sm" aria-label="Линии гиба">
-          {src.lines.map((l, i) => (
-            <li key={i} className="flex items-start gap-2">
-              <span
-                aria-hidden
-                className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white"
-                style={{ background: bendColor(i) }}
-              >
-                {i + 1}
-              </span>
-              <span>
-                {l.len > 0 && (
-                  <span className="font-medium tabular-nums">
-                    {n0(l.len)}
-                    {NBSP}мм —{' '}
-                  </span>
-                )}
-                <span className="text-muted-foreground">{l.why}</span>
-              </span>
-            </li>
-          ))}
-        </ol>
+      ) : (
+        src &&
+        src.lines.length > 0 && (
+          <ol className="space-y-2 text-sm" aria-label="Линии гиба">
+            {src.lines.map((l, i) => (
+              <li key={i} className="flex items-start gap-2.5">
+                <BendNo i={i} />
+                <span className="pt-px">
+                  {l.len > 0 && (
+                    <span className="font-medium tabular-nums">
+                      {n0(l.len)}
+                      {NBSP}мм —{' '}
+                    </span>
+                  )}
+                  <span className="text-muted-foreground">{l.why}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )
       )}
 
       {src && src.rejected.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-xs font-medium text-muted-foreground">Не засчитаны гибом</p>
-          <ul className="space-y-1 text-sm" aria-label="Линии, не засчитанные гибом">
+        <div className="space-y-2">
+          <p className="label-caps">Не засчитаны гибом</p>
+          <ul className="space-y-2 text-sm" aria-label="Линии, не засчитанные гибом">
             {src.rejected.map((l, i) => (
-              <li key={i} className="flex items-start gap-2 text-muted-foreground">
-                <span aria-hidden className="mt-0.5 w-5 shrink-0 text-center">
-                  ×
+              <li key={i} className="flex items-start gap-2.5 text-muted-foreground">
+                <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground ring-1 ring-foreground/8 ring-inset">
+                  <X className="size-3" />
                 </span>
-                <span>
+                <span className="pt-px">
                   {l.len > 0 && (
                     <span className="tabular-nums">
                       {n0(l.len)}
@@ -121,24 +136,25 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
       )}
 
       {review && (
-        <div className="space-y-1 rounded-md bg-ai-soft p-3 text-sm">
+        <div className="space-y-1.5 rounded-xl bg-ai-soft/70 px-3.5 py-3 text-sm ring-1 ring-ai/15 ring-inset">
           <div className="flex flex-wrap items-center gap-2">
             <Sparkles aria-hidden className="size-4 text-ai" />
             <span className="font-medium">ИИ: {review.count == null ? 'число гибов по чертежу не определить' : bendsWord(review.count)}</span>
             {review.count != null &&
               (review.count === count ? (
-                <Badge variant="outline" className="border-ok/50 text-ok">
+                <span className={cn(CHIP, 'bg-ok-soft text-ok ring-1 ring-ok/25 ring-inset')}>
+                  <Check aria-hidden />
                   совпадает с расчётом
-                </Badge>
+                </span>
               ) : (
-                <Badge variant="outline" className="border-warn/50 text-warn">
-                  в расчёте {count}
-                </Badge>
+                <span className={cn(CHIP, 'bg-warn-soft text-warn ring-1 ring-warn/30 ring-inset')}>
+                  <TriangleAlert aria-hidden />в расчёте {count}
+                </span>
               ))}
           </div>
-          <AiText as="p" text={review.reasoning} positionId={base.id} evidence className="text-foreground/90" />
+          <AiText as="p" text={review.reasoning} positionId={base.id} evidence className="leading-relaxed text-foreground/90" />
         </div>
       )}
-    </section>
+    </Section>
   );
 }

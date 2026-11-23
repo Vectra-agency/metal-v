@@ -444,6 +444,13 @@ export function readyText(a: AiAnalysis): string {
   return `Анализ ИИ готов: ${parts.length ? parts.join(', ') : 'замечаний нет'}`;
 }
 
+/** Карточка «Анализ ИИ» развёрнута и видна на экране — итог виден в ней самой, уведомление его только дублирует */
+function aiCardOnScreen(): boolean {
+  if (getState().ui.aiCardOpen === false || typeof document === 'undefined') return false;
+  const r = document.getElementById('ai-card')?.getBoundingClientRect();
+  return !!r && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight;
+}
+
 /** Показать карточку ИИ (поздний результат): развернуть, если пользователь её свернул, и прокрутить */
 function revealAiCard(): void {
   if (getState().ui.aiCardOpen === false) setAiCardOpen(true);
@@ -462,7 +469,7 @@ function receive(r: AiStageResult): void {
   const late = s.pipeline.detached || nowHash !== startHash;
   if (late) {
     patchAi({ pending: { analysis: ai.analysis, contextHash: startHash, scope, ctx, receivedAt: Date.now() } });
-    toast(readyText(ai.analysis), { action: { label: 'Показать', onClick: revealAiCard } });
+    if (!aiCardOnScreen()) toast(readyText(ai.analysis), { action: { label: 'Показать', onClick: revealAiCard } });
     return;
   }
   const before = getDerived().quote.total;
@@ -477,7 +484,8 @@ function receive(r: AiStageResult): void {
     const delta = getDerived().quote.total - before;
     const what = [n ? `применено ${n}${Math.abs(delta) >= 0.005 ? ` (${signedRub(delta)})` : ''}` : '', m ? `ждут решения ${m}` : ''].filter(Boolean).join(', ');
     const text = prev ? `Новый анализ ИИ: ${what || 'изменений нет'}` : `${readyText(ai.analysis)}${what ? ` · ${what}` : ''}`;
-    toast(text, { action: { label: 'Показать', onClick: revealAiCard } });
+    // карточка на экране — итог и изменения видны в ней; уведомление — когда пользователь ушёл к таблице или в панель
+    if (!aiCardOnScreen()) toast(text, { action: { label: 'Показать', onClick: revealAiCard } });
   }
   ensureExtraPairs();
 }

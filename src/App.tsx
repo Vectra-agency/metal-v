@@ -1,6 +1,7 @@
 // Каркас приложения: экран (пустой / обработка / результат) по состоянию, точки монтирования панелей и диалогов
 // (каждый ничего не рисует, пока закрыт) и корень печати вне .screen-only. Доска задач (/tasks) — отдельный экран;
 // калькулятор под ней остаётся смонтированным (скрыт): заказ, открытые поля и анализ ИИ не сбрасываются.
+// Первая клавиша Tab — «Перейти к расчёту»: мимо полутора десятков кнопок шапки.
 import { useEffect, type ReactElement } from 'react';
 import { DerivedProvider } from '@/store/derived.tsx';
 import { patchUi, selectView, useStore } from '@/store/store.ts';
@@ -41,8 +42,19 @@ export function App(): ReactElement {
         </div>
       )}
       <div className="screen-only min-h-dvh" hidden={tasks}>
+        {/* без перехода по адресу: в #… приложение хранит вкладку расчёта */}
+        <a
+          href="#main"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('main')?.focus();
+          }}
+          className="sr-only rounded-lg bg-primary text-sm font-medium text-primary-foreground shadow-lg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-70 focus:px-3 focus:py-2 focus:outline-none focus-visible:ring-3 focus-visible:ring-ring/40"
+        >
+          Перейти к расчёту
+        </a>
         <Header />
-        <main className="mx-auto flex w-full max-w-[1920px] flex-col gap-4 px-4 pt-4 pb-24 lg:px-6">
+        <main id="main" tabIndex={-1} className="mx-auto flex w-full max-w-[1920px] flex-col gap-4 px-4 pt-4 pb-24 outline-none lg:px-6">
           {view === 'processing' ? <ProcessingScreen /> : view === 'empty' ? <EmptyScreen /> : <ResultScreen />}
         </main>
         {!tasks && <DropOverlay />}

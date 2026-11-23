@@ -4,9 +4,10 @@ import type { ReactElement } from 'react';
 import { isApplicable } from '@/ai/apply.ts';
 import { plural, signedRub } from '@/format.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { Sparkles, X } from '@/components/common/icons.ts';
+import { X } from '@/components/common/icons.ts';
 import { applyPendingAi, dismissPendingAi, reviewPendingAi } from '@/store/pipelineActions.ts';
 import { useStore } from '@/store/store.ts';
+import { AiTile } from './AiMark.tsx';
 import { usePendingSummary } from './useSuggestionDelta.ts';
 
 export function PendingAiBanner(): ReactElement | null {
@@ -18,23 +19,29 @@ export function PendingAiBanner(): ReactElement | null {
   const C = reviews.filter((r) => r.status === 'check').length;
   const S = reviews.reduce((a, r) => a + r.suggestions.filter(isApplicable).length, 0);
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-ai-soft p-3">
-      <Sparkles aria-hidden className="size-4 shrink-0 text-ai" />
-      <span className="text-sm">
-        Анализ ИИ готов: {P} {plural(P, 'проблема', 'проблемы', 'проблем')}, {C} {plural(C, 'замечание', 'замечания', 'замечаний')}, {S}{' '}
-        {plural(S, 'предложение', 'предложения', 'предложений')}
-      </span>
+    <div role="status" className="animate-fade-up flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-ai-soft/60 p-3 ring-1 ring-ai/20 ring-inset">
+      <div className="flex min-w-0 flex-1 basis-72 items-center gap-3">
+        <AiTile className="bg-card shadow-xs" />
+        <div className="min-w-0">
+          <div className="text-sm font-semibold">Анализ ИИ готов</div>
+          <div className="text-[13px] text-muted-foreground tabular-nums">
+            {P} {plural(P, 'проблема', 'проблемы', 'проблем')}, {C} {plural(C, 'замечание', 'замечания', 'замечаний')}, {S}{' '}
+            {plural(S, 'предложение', 'предложения', 'предложений')} — расчёт не изменится, пока вы не решите
+          </div>
+        </div>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {/* применять нечего — основная кнопка «Посмотреть» */}
         {n > 0 && (
           <Button size="sm" onClick={applyPendingAi} className="tabular-nums">
-            Применить рекомендуемые ({n}){delta != null && Math.abs(delta) >= 0.005 ? ` · ${signedRub(delta)}` : ''}
+            Применить рекомендуемые ({n})
+            {delta != null && Math.abs(delta) >= 0.005 && <span className="font-normal opacity-75">· {signedRub(delta)}</span>}
           </Button>
         )}
         <Button size="sm" variant={n > 0 ? 'outline' : 'default'} onClick={reviewPendingAi}>
           Посмотреть
         </Button>
-        <Button size="icon-sm" variant="ghost" aria-label="Не применять анализ" title="Не применять анализ" onClick={dismissPendingAi}>
+        <Button size="icon-sm" variant="ghost" aria-label="Не применять анализ" title="Не применять анализ" className="text-muted-foreground" onClick={dismissPendingAi}>
           <X aria-hidden />
         </Button>
       </div>

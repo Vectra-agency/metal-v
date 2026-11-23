@@ -1,7 +1,8 @@
 // Чертёж в карточке: страница PDF (canvas) и поверх — контур выбранного вида (оранжевым). Щелчок — «Проверка чертежа».
+// Лист лежит в серой рамке-«просмотрщике», как бумага на столе.
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
-import { ZoomIn } from 'lucide-react';
+import { FileQuestionMark, ZoomIn } from 'lucide-react';
 import type { OrderPosition } from '@/order.ts';
 import { renderPage } from '@/pdfImport.ts';
 import { openDialog } from '@/store/actions.ts';
@@ -56,47 +57,53 @@ export function PdfDrawingView({ p }: { p: OrderPosition }): ReactElement | null
   const scan = !outer.length;
   const open = () => openDialog({ kind: 'pdfReview', id: p.id });
   return (
-    <figure className="space-y-1.5">
-      <div ref={wrap} className="relative w-full overflow-hidden rounded-md border bg-white">
-        {paper === null ? (
-          <p className="bg-muted p-6 text-center text-sm text-muted-foreground">Файл PDF не сохранён в браузере — перетащите его ещё раз</p>
-        ) : scan ? (
-          // скан: видов для выбора нет — только картинка (по ней удобно снять размеры для «Габарит вручную»)
-          <div className="relative">
-            <canvas ref={canvas} className="block max-w-full" />
-            {paper === undefined && <Skeleton className="absolute inset-0 rounded-none" />}
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={open}
-            disabled={paper === undefined}
-            aria-label="Открыть чертёж и проверить вид и масштаб"
-            className="focus-ring group/pdf relative block w-full cursor-zoom-in"
-          >
-            <canvas ref={canvas} className="block max-w-full" />
-            {paper === undefined && <Skeleton className="absolute inset-0 rounded-none" />}
-            {paper && outer.length > 0 && (
-              <svg viewBox={`0 0 ${paper.w} ${paper.h}`} className="pointer-events-none absolute inset-0 size-full" aria-hidden>
-                <g transform={`matrix(1 0 0 -1 0 ${paper.h})`}>
-                  <path
-                    d={flatPath(outer) + meta.base.holes.map(flatPath).join('')}
-                    className="fill-cut/15 stroke-cut"
-                    fillRule="evenodd"
-                    strokeWidth={1.6}
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </g>
-              </svg>
-            )}
-            <span className="absolute top-2 right-2 inline-flex items-center gap-1 rounded-md bg-background/90 px-1.5 py-0.5 text-xs text-foreground opacity-0 shadow-sm transition-opacity group-hover/pdf:opacity-100 group-focus-visible/pdf:opacity-100">
-              <ZoomIn aria-hidden className="size-3.5" />
-              Проверить вид
-            </span>
-          </button>
-        )}
+    <figure className="space-y-2">
+      <div className="rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset">
+        {/* ширина рисунка = ширина листа: canvas рисуется ровно под неё, без растяжения */}
+        <div ref={wrap} className="relative w-full overflow-hidden rounded-md bg-white shadow-xs ring-1 ring-black/8">
+          {paper === null ? (
+            <div className="flex flex-col items-center gap-2 bg-surface px-6 py-10 text-center text-sm text-muted-foreground">
+              <FileQuestionMark aria-hidden className="size-5 opacity-70" />
+              Файл PDF не сохранён в браузере — перетащите его ещё раз
+            </div>
+          ) : scan ? (
+            // скан: видов для выбора нет — только картинка (по ней удобно снять размеры для «Габарит вручную»)
+            <div className="relative">
+              <canvas ref={canvas} className="block max-w-full" />
+              {paper === undefined && <Skeleton className="absolute inset-0 rounded-none" />}
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={open}
+              disabled={paper === undefined}
+              aria-label="Открыть чертёж и проверить вид и масштаб"
+              className="focus-ring group/pdf relative block w-full cursor-zoom-in"
+            >
+              <canvas ref={canvas} className="block max-w-full" />
+              {paper === undefined && <Skeleton className="absolute inset-0 rounded-none" />}
+              {paper && outer.length > 0 && (
+                <svg viewBox={`0 0 ${paper.w} ${paper.h}`} className="pointer-events-none absolute inset-0 size-full" aria-hidden>
+                  <g transform={`matrix(1 0 0 -1 0 ${paper.h})`}>
+                    <path
+                      d={flatPath(outer) + meta.base.holes.map(flatPath).join('')}
+                      className="fill-cut/15 stroke-cut"
+                      fillRule="evenodd"
+                      strokeWidth={1.6}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </g>
+                </svg>
+              )}
+              <span className="absolute top-2 right-2 inline-flex translate-y-0.5 items-center gap-1.5 rounded-lg bg-popover/95 px-2 py-1 text-xs font-medium text-foreground opacity-0 shadow-md ring-1 ring-foreground/8 transition-[opacity,transform] duration-200 ease-out-soft group-hover/pdf:translate-y-0 group-hover/pdf:opacity-100 group-focus-visible/pdf:translate-y-0 group-focus-visible/pdf:opacity-100">
+                <ZoomIn aria-hidden className="size-3.5" />
+                Проверить вид
+              </span>
+            </button>
+          )}
+        </div>
       </div>
-      <figcaption className="text-xs text-muted-foreground">
+      <figcaption className="px-0.5 text-xs text-muted-foreground">
         {scan ? (
           <>
             стр. {meta.page + 1} · скан: {p.geom.netArea > 0 ? 'габарит задан вручную' : 'размеры не распознать — задайте габарит вручную'}

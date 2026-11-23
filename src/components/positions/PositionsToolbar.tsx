@@ -1,13 +1,14 @@
 // Строка над таблицей позиций: поиск («/»), фильтры с числами, «Колонки», «Деталь без чертежа».
 // Поле поиска — id="positions-search" (на него ставит фокус клавиша «/»).
 import type { ReactElement } from 'react';
-import { Badge } from '@/components/ui/badge.tsx';
+import { ListFilter } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { Plus, Search, X } from '@/components/common/icons.ts';
+import { useMediaQuery } from '@/hooks/useMediaQuery.ts';
 import { cn } from '@/lib/utils.ts';
 import { openDialog, setFilter, setSearch } from '@/store/actions.ts';
 import { useDerived } from '@/store/derived.tsx';
@@ -18,8 +19,21 @@ import { FILTERS, filterCounts, rowsFor } from './rowModel.ts';
 
 export const SEARCH_ID = 'positions-search';
 
-// выбранный фильтр — залит, как пресеты наценки (обычный bg-muted почти не виден, особенно в тёмной теме)
-const TOGGLE_ON = 'data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90';
+// фильтры — сегменты на подложке: выбранный — белая «таблетка» с тенью (в тёмной теме — светлее подложки)
+const SEGMENT = cn(
+  'h-7 gap-1.5 rounded-md px-2.5 text-[13px] font-medium text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground',
+  'data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm dark:data-[state=on]:bg-foreground/12',
+);
+
+/** Число у фильтра: есть что смотреть — цвет смысла (замечания, без цены, ИИ) или темнее подписи; ноль — тише
+ *  (обычное начертание, серый — контраст AA сохраняется, без полупрозрачности) */
+function countTone(f: TableFilter, n: number): string {
+  if (!n) return 'font-normal text-muted-foreground';
+  if (f === 'attention') return 'text-warn';
+  if (f === 'unpriced') return 'text-danger';
+  if (f === 'ai') return 'text-ai';
+  return 'text-foreground/70';
+}
 
 export function PositionsToolbar(): ReactElement {
   const d = useDerived();
@@ -32,9 +46,13 @@ export function PositionsToolbar(): ReactElement {
   // «Не проверены ИИ» — только если анализ был и часть позиций он не видел
   const filters = FILTERS.filter((f) => f.id !== 'unchecked' || (hasAi && counts.unchecked > 0) || filter === 'unchecked');
   const onFilter = (v: string) => v && setFilter(v as TableFilter);
+  // уже 1280 px поле поиска узкое — подсказка короче, чтобы не обрывалась (на телефоне шрифт поля крупнее)
+  const wide = useMediaQuery('(min-width: 1280px)');
+  const phone = useMediaQuery('(max-width: 767px)');
+  const hint = wide ? 'Найти по обозначению или файлу' : phone ? 'Найти позицию' : 'Обозначение или файл';
   return (
     <div className="flex w-full min-w-0 items-center gap-2">
-      <InputGroup className="h-8 w-72 shrink max-xl:w-56 max-md:w-auto max-md:flex-1">
+      <InputGroup className="h-8 w-72 shrink bg-card shadow-xs max-xl:w-56 max-md:w-auto max-md:flex-1 pointer-coarse:h-9 dark:bg-input/20">
         <InputGroupAddon>
           <Search aria-hidden />
         </InputGroupAddon>
@@ -50,14 +68,14 @@ export function PositionsToolbar(): ReactElement {
               setSearch('');
             }
           }}
-          placeholder="Найти по обозначению или файлу"
+          placeholder={hint}
           aria-label="Поиск позиций"
           autoComplete="off"
           className="[&::-webkit-search-cancel-button]:hidden"
         />
         <InputGroupAddon align="inline-end">
           {search ? (
-            <InputGroupButton size="icon-xs" aria-label="Очистить поиск" onClick={() => setSearch('')}>
+            <InputGroupButton size="icon-xs" aria-label="Очистить поиск" title="Очистить (Esc)" onClick={() => setSearch('')}>
               <X />
             </InputGroupButton>
           ) : (
@@ -66,26 +84,25 @@ export function PositionsToolbar(): ReactElement {
         </InputGroupAddon>
       </InputGroup>
 
-      <ToggleGroup type="single" variant="outline" size="sm" value={filter} onValueChange={onFilter} aria-label="Фильтр позиций" className="max-xl:hidden">
+      <ToggleGroup
+        type="single"
+        spacing={0.5}
+        value={filter}
+        onValueChange={onFilter}
+        aria-label="Фильтр позиций"
+        className="rounded-lg bg-muted p-0.5 ring-1 ring-foreground/[0.04] ring-inset max-xl:hidden dark:bg-input/20"
+      >
         {filters.map((f) => (
-          <ToggleGroupItem key={f.id} value={f.id} className={cn('gap-1.5 px-2.5 text-[13px]', TOGGLE_ON)}>
+          <ToggleGroupItem key={f.id} value={f.id} className={SEGMENT}>
             {f.label}
-            <Badge
-              variant="secondary"
-              className={cn(
-                'h-4 min-w-4 px-1 text-[11px] tabular-nums',
-                counts[f.id] === 0 && 'bg-transparent text-muted-foreground',
-                'group-data-[state=on]/toggle:bg-primary-foreground/15 group-data-[state=on]/toggle:text-primary-foreground',
-              )}
-            >
-              {counts[f.id]}
-            </Badge>
+            <span className={cn('text-[11px] font-semibold tabular-nums', countTone(f.id, counts[f.id]))}>{counts[f.id]}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
       {/* узкий экран: фильтры — списком */}
       <Select value={filter} onValueChange={onFilter}>
-        <SelectTrigger size="sm" aria-label="Фильтр позиций" className="shrink-0 xl:hidden">
+        <SelectTrigger size="sm" aria-label="Фильтр позиций" className="shrink-0 pointer-coarse:data-[size=sm]:h-9 xl:hidden">
+          <ListFilter aria-hidden className="text-muted-foreground" />
           <span className="text-muted-foreground max-sm:hidden">Показать:</span>
           <SelectValue />
         </SelectTrigger>
@@ -108,7 +125,7 @@ export function PositionsToolbar(): ReactElement {
         onClick={() => openDialog({ kind: 'manual' })}
         aria-label="Деталь без чертежа"
         title="Деталь без чертежа"
-        className="shrink-0"
+        className="shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:h-9"
       >
         <Plus />
         {/* шесть фильтров (с «Не проверены ИИ») на 1280–1535 — без подписи, чтобы поиску осталось место */}

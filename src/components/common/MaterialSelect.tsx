@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { MATERIAL_BY_ID, MATERIALS } from '@/core/materials.ts';
-import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, useGuessedDescription } from './guessed.tsx';
+import { AI_CLASS, GUESSED_CLASS, GuessedIcon, GuessedTooltip, QUIET_CHEVRON_CHILD, QUIET_CLASS, useGuessedDescription } from './guessed.tsx';
 
 export interface MaterialSelectProps {
   value: string | null; // null — не выбран (массовая правка: «—»)
@@ -11,14 +11,16 @@ export interface MaterialSelectProps {
   size?: 'sm' | 'default';
   guessed?: boolean;
   ai?: boolean;
+  quiet?: boolean; // тихое поле таблицы: рамка и стрелка — при наведении на строку и в фокусе
   placeholder?: string;
   'aria-label'?: string; // по умолчанию «Материал»
   className?: string;
 }
 
-export function MaterialSelect({ value, onChange, size = 'default', guessed, ai, placeholder = '—', className, ...rest }: MaterialSelectProps): ReactElement {
+export function MaterialSelect({ value, onChange, size = 'default', guessed, ai, quiet, placeholder = '—', className, ...rest }: MaterialSelectProps): ReactElement {
   const m = value ? MATERIAL_BY_ID.get(value) : undefined;
   const desc = useGuessedDescription(guessed);
+  const calm = quiet && !guessed && !ai;
   return (
     <Select value={value ?? ''} onValueChange={(v) => v && v !== value && onChange(v)}>
       <GuessedTooltip guessed={guessed}>
@@ -31,6 +33,7 @@ export function MaterialSelect({ value, onChange, size = 'default', guessed, ai,
           className={cn(
             'min-w-0 gap-1 pointer-coarse:data-[size=default]:h-9 pointer-coarse:data-[size=sm]:h-9',
             size === 'sm' && 'gap-0.5 pr-1 pl-2 text-[13px] [&>svg:last-child]:size-3.5',
+            calm && cn(QUIET_CLASS, QUIET_CHEVRON_CHILD),
             guessed && GUESSED_CLASS,
             ai && AI_CLASS,
             className,

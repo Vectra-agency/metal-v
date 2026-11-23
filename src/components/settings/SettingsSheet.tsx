@@ -1,10 +1,11 @@
 // «Расценки»: резка, гибка, материалы, раскрой и НДС, доп. операции, КП и цены.
-// Правки применяются сразу; «Сбросить» — только расценки (настройки КП остаются), с «Вернуть»;
+// Правки применяются и сохраняются сразу (в этом браузере); «Сбросить» — только расценки (настройки КП остаются), с «Вернуть»;
 // файл расценок = { ...settings, quote } — туда и обратно, битый файл → уведомление (без системных окон).
-import { useEffect, useMemo, useRef, type ChangeEvent, type ReactElement } from 'react';
-import { Download, RotateCcw, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
+import { Check, ChevronDown, CloudCheck, Download, RotateCcw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.tsx';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible.tsx';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { isEditable } from '@/components/common/dom.ts';
@@ -22,7 +23,7 @@ import { ExtraOpsTab } from './ExtraOpsTab.tsx';
 import { MaterialsTab } from './MaterialsTab.tsx';
 import { NestingTab } from './NestingTab.tsx';
 import { QuoteSettingsTab } from './QuoteSettingsTab.tsx';
-import { MAX_ROWS } from './shared.tsx';
+import { MAX_ROWS, Points } from './shared.tsx';
 
 const TABS: readonly [SettingsTab, string][] = [
   ['cut', 'Резка'],
@@ -244,6 +245,73 @@ export async function importSettings(file: File): Promise<void> {
 
 // ---------- панель ----------
 
+/** «Сохранено»: расценки и настройки КП пишутся в браузер при каждом изменении — после правки пару секунд подтверждаем это.
+ *  Диктору — только «Сохранено» после правки (обратная смена надписи не озвучивается) */
+function SaveStatus(): ReactElement {
+  const settings = useStore((s) => s.settings);
+  const quote = useStore((s) => s.quote);
+  const [flash, setFlash] = useState(0);
+  const prev = useRef({ settings, quote });
+  useEffect(() => {
+    if (prev.current.settings === settings && prev.current.quote === quote) return;
+    prev.current = { settings, quote };
+    setFlash((n) => n + 1);
+    const t = setTimeout(() => setFlash(0), 2400);
+    return () => clearTimeout(t);
+  }, [settings, quote]);
+  const saved = flash > 0;
+  return (
+    <span className="inline-flex h-6 items-center text-xs text-muted-foreground" title="Сохраняется сразу — в этом браузере. Перенести на другой компьютер — «Сохранить в файл».">
+      {saved ? (
+        <span key={flash} aria-hidden className="inline-flex animate-fade-up items-center gap-1 font-medium text-ok">
+          <Check className="size-3.5" />
+          Сохранено
+        </span>
+      ) : (
+        <span aria-hidden className="inline-flex items-center gap-1.5">
+          <CloudCheck className="size-3.5" />
+          <span className="max-sm:hidden">Сохраняется автоматически</span>
+          <span className="sm:hidden">Автосохранение</span>
+        </span>
+      )}
+      <span role="status" className="sr-only">
+        {saved ? 'Сохранено' : ''}
+      </span>
+    </span>
+  );
+}
+
+/** «Как считается»: откуда берутся цены — под спойлером, чтобы шапка панели была в одну строку */
+function HowItWorks(): ReactElement {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="link" size="xs" className="h-auto px-0 text-[13px] text-muted-foreground hover:text-foreground">
+          Как считается
+          <ChevronDown data-icon="inline-end" className="transition-transform duration-200 group-data-[state=open]/button:rotate-180" />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
+        <div className="mt-2 rounded-lg bg-surface px-4 py-3 text-[13px] leading-relaxed text-muted-foreground">
+          <Points>
+            <li>
+              <b>Металл</b> — по ценам mc.ru; как часто их обновлять — на вкладке «КП и цены».
+            </li>
+            <li>
+              <b>Резка</b> — по прайсу лазерной резки: ₽ за метр реза и за врезку.
+            </li>
+            <li>
+              <b>Гибка</b> — по таблице гибки: ₽ за гиб, множитель по длине и наладка.
+            </li>
+            <li>Расценки входят в анализ ИИ — после правки он будет помечен устаревшим.</li>
+            <li>Расценки хранятся в этом браузере: на другой компьютер или коллеге — «Сохранить в файл» и «Загрузить из файла».</li>
+          </Points>
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 export function SettingsSheet(): ReactElement {
   const sheet = useStore((s) => s.ui.sheet);
   const settings = useStore((s) => s.settings);
@@ -265,8 +333,9 @@ export function SettingsSheet(): ReactElement {
       if (!strip || !t) return;
       const a = strip.getBoundingClientRect();
       const b = t.getBoundingClientRect();
-      if (b.left < a.left) strip.scrollLeft += b.left - a.left - 16;
-      else if (b.right > a.right) strip.scrollLeft += b.right - a.right + 16;
+      // запас больше гаснущего края ленты (слева 20 px, справа 40 px) — вкладка видна целиком
+      if (b.left < a.left + 20) strip.scrollLeft += b.left - a.left - 28;
+      else if (b.right > a.right - 40) strip.scrollLeft += b.right - a.right + 48;
     });
     return () => cancelAnimationFrame(id);
   }, [open, tab]);
@@ -284,7 +353,7 @@ export function SettingsSheet(): ReactElement {
     <Sheet open={open} onOpenChange={(o) => !o && closeSheet()}>
       <SheetContent
         side="right"
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[760px]"
+        className="gap-0 outline-none data-[side=right]:w-full data-[side=right]:sm:max-w-[760px]"
         // Esc в поле — сначала вернуть значение поля (это делает само поле), панель закрывает следующий Esc
         onEscapeKeyDown={(e) => isEditable(e.target) && e.preventDefault()}
         // щелчок по уведомлению («Вернуть») — не «мимо панели»: панель остаётся открытой
@@ -303,53 +372,62 @@ export function SettingsSheet(): ReactElement {
           opener.current = null;
         }}
       >
-        <SheetHeader className="gap-1 pr-12">
-          <SheetTitle ref={titleRef} tabIndex={-1} className="text-lg font-semibold outline-none">
-            Расценки
-          </SheetTitle>
-          <SheetDescription className="text-balance">
-            Все цены — с НДС. Металл — по ценам mc.ru, резка — по прайсу лазерной резки (₽ за метр реза), гибка — по таблице гибки. Правьте под своего подрядчика.
-          </SheetDescription>
+        <SheetHeader className="gap-1 px-5 pt-5 pb-4 pr-14">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+            <SheetTitle ref={titleRef} tabIndex={-1} className="text-lg font-semibold outline-none">
+              Расценки
+            </SheetTitle>
+            <SaveStatus />
+          </div>
+          <SheetDescription className="text-pretty">Все цены — с НДС. Правьте под своего подрядчика: изменения сразу входят в расчёт.</SheetDescription>
+          <HowItWorks />
         </SheetHeader>
 
         <Tabs value={tab} onValueChange={(v) => openSheet({ kind: 'settings', tab: v as SettingsTab })} className="min-h-0 flex-1 gap-0">
-          <div ref={stripRef} className="overflow-x-auto border-b px-4 pb-3">
-            {/* на сенсорном экране вкладки выше (под палец); h-8 списка задан через group-вариант — перебить можно только так */}
-            <TabsList aria-label="Разделы расценок" className="pointer-coarse:h-11!">
-              {TABS.map(([v, label]) => (
-                <TabsTrigger key={v} value={v} className="px-2.5">
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+          {/* вкладки-подчёркивания на линии раздела; на узком экране лента прокручивается вбок (край гаснет — видно, что есть ещё) */}
+          <div className="border-b">
+            <div
+              ref={stripRef}
+              className="overflow-x-auto px-5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_calc(100%-2.5rem),transparent)] [&::-webkit-scrollbar]:hidden"
+            >
+              {/* на сенсорном экране вкладки выше (под палец); высота списка задана через group-вариант — перебить можно только так */}
+              <TabsList variant="line" aria-label="Разделы расценок" className="gap-5 group-data-horizontal/tabs:h-10 pointer-coarse:h-11!">
+                {TABS.map(([v, label]) => (
+                  <TabsTrigger key={v} value={v} className="flex-none px-0.5 group-data-horizontal/tabs:after:bottom-[-4px]">
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-5 pb-8">
-            <TabsContent value="cut" className="focus-ring rounded-sm">
+          {/* отступ сверху — у вкладки, а не у прокрутки: иначе липкая шапка таблицы встаёт на 20 px ниже края */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-10">
+            <TabsContent value="cut" className="focus-ring animate-fade-up rounded-sm pt-5">
               <CuttingTab />
             </TabsContent>
-            <TabsContent value="bend" className="focus-ring rounded-sm">
+            <TabsContent value="bend" className="focus-ring animate-fade-up rounded-sm pt-5">
               <BendingTab />
             </TabsContent>
-            <TabsContent value="mat" className="focus-ring rounded-sm">
+            <TabsContent value="mat" className="focus-ring animate-fade-up rounded-sm pt-5">
               <MaterialsTab />
             </TabsContent>
-            <TabsContent value="nest" className="focus-ring rounded-sm">
+            <TabsContent value="nest" className="focus-ring animate-fade-up rounded-sm pt-5">
               <NestingTab />
             </TabsContent>
-            <TabsContent value="extra" className="focus-ring rounded-sm">
+            <TabsContent value="extra" className="focus-ring animate-fade-up rounded-sm pt-5">
               <ExtraOpsTab />
             </TabsContent>
-            <TabsContent value="quote" className="focus-ring rounded-sm">
+            <TabsContent value="quote" className="focus-ring animate-fade-up rounded-sm pt-5">
               <QuoteSettingsTab />
             </TabsContent>
           </div>
         </Tabs>
 
-        <SheetFooter className="mt-0 gap-2.5 border-t">
-          {/* файлы слева, «Сбросить» справа: уведомление «Вернуть» появляется справа внизу — прямо над кнопкой
-              и не закрывает кнопки файлов; на телефоне у файлов только значки (подпись — для чтения с экрана) */}
-          <div className="flex items-center gap-2">
-            <Button type="button" variant="outline" onClick={exportSettings} title="Сохранить в файл" className="max-sm:px-2 pointer-coarse:h-9">
+        <SheetFooter className="mt-0 flex-row items-center gap-2 border-t px-5 py-3">
+          {/* файлы слева, «Сбросить» справа — отдельно от них (меняет все расценки; в уведомлении есть «Вернуть»);
+              на телефоне у файлов только значки (подпись — для чтения с экрана) */}
+          <div role="group" aria-label="Файл расценок" className="flex items-center gap-2">
+            <Button type="button" variant="outline" onClick={exportSettings} title="Сохранить расценки и настройки КП в файл" className="max-sm:px-2 pointer-coarse:h-9">
               <Download data-icon="inline-start" />
               <span className="max-sm:sr-only">Сохранить в файл</span>
             </Button>
@@ -357,27 +435,24 @@ export function SettingsSheet(): ReactElement {
               type="button"
               variant="outline"
               onClick={() => fileRef.current?.click()}
-              title="Загрузить из файла"
+              title="Загрузить расценки из файла (можно вернуть)"
               className="max-sm:px-2 pointer-coarse:h-9"
             >
               <Upload data-icon="inline-start" />
               <span className="max-sm:sr-only">Загрузить из файла</span>
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={resetSettings}
-              disabled={isDefault}
-              title={isDefault ? 'Расценки и так по умолчанию' : 'Вернуть расценки по умолчанию; настройки КП останутся'}
-              className="ms-auto pointer-coarse:h-9"
-            >
-              <RotateCcw data-icon="inline-start" />
-              Сбросить
-            </Button>
           </div>
-          <p className="text-xs leading-normal text-muted-foreground">
-            Сохраняется сразу. Расценки входят в анализ ИИ — после правки он будет помечен устаревшим.
-          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={resetSettings}
+            disabled={isDefault}
+            title={isDefault ? 'Расценки и так по умолчанию' : 'Вернуть расценки по умолчанию; настройки КП останутся'}
+            className="ms-auto text-destructive hover:bg-destructive/10 hover:text-destructive pointer-coarse:h-9"
+          >
+            <RotateCcw data-icon="inline-start" />
+            Сбросить
+          </Button>
           <input ref={fileRef} type="file" accept=".json,application/json" hidden tabIndex={-1} onChange={onFile} />
         </SheetFooter>
         {/* Модальная панель выключает щелчки вне себя (body pointer-events: none) — и уведомления тоже.

@@ -1,28 +1,32 @@
 // «Что видел ИИ»: ровно те данные, что ушли модели (хранятся только в памяти до перезагрузки страницы):
-// заявка, документы, тексты чертежей, ставки доп. операций, цены металла.
+// заявка, документы, тексты чертежей, ставки доп. операций, цены металла. Разделы — раскрывающиеся строки
+// одного списка (<details>: раскрываются и с клавиатуры, без своего состояния).
 import type { ReactElement, ReactNode } from 'react';
 import { toast } from 'sonner';
 import { dateDay, dateShort, n0, n1, NBSP, plural } from '@/format.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { Copy } from '@/components/common/icons.ts';
+import { ChevronRight, Copy } from '@/components/common/icons.ts';
 import { useStore } from '@/store/store.ts';
 
 const SOURCE: Record<string, string> = { mc: 'mc.ru', estimate: 'оценка', manual: 'вручную' };
 
 function Block({ title, count, children }: { title: string; count?: number; children: ReactNode }): ReactElement {
   return (
-    <details className="group rounded-md border px-3 py-1.5 [&[open]]:pb-2">
-      <summary className="focus-ring cursor-pointer rounded-sm text-xs font-medium text-muted-foreground select-none hover:text-foreground">
+    <details className="group">
+      <summary className="focus-ring flex cursor-pointer list-none items-center gap-2 rounded-md px-3 py-2 text-xs font-medium select-none hover:bg-surface [&::-webkit-details-marker]:hidden">
+        <ChevronRight aria-hidden className="size-3.5 text-muted-foreground transition-transform duration-150 group-open:rotate-90" />
         {title}
-        {count != null && <span className="tabular-nums"> ({count})</span>}
+        {count != null && <span className="font-normal text-muted-foreground tabular-nums">{count}</span>}
       </summary>
-      <div className="mt-2 space-y-2">{children}</div>
+      <div className="space-y-2.5 px-3 pt-0.5 pb-3 pl-8.5">{children}</div>
     </details>
   );
 }
 
 const Pre = ({ children }: { children: string }) => (
-  <pre className="max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">{children}</pre>
+  <pre className="max-h-48 overflow-auto rounded-lg bg-surface p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap ring-1 ring-foreground/5 ring-inset">
+    {children}
+  </pre>
 );
 
 async function copyJson(v: unknown) {
@@ -49,14 +53,14 @@ export function AiContextView(): ReactElement {
   const docs = ctx.documents;
   const n = ctx.positions.length;
   return (
-    <div className="space-y-2 text-xs">
-      <p className="text-muted-foreground">
+    <div className="space-y-2.5 text-xs">
+      <p className="leading-relaxed text-muted-foreground">
         Отправлено {dateShort(ctx.createdAt)}: {n} {plural(n, 'позиция', 'позиции', 'позиций')}, {ctx.groups.length}{' '}
         {plural(ctx.groups.length, 'группа', 'группы', 'групп')} металла, {docs.length} {plural(docs.length, 'документ', 'документа', 'документов')}, заявка —{' '}
         {ctx.order.request ? `${n0(ctx.order.request.length)}${NBSP}симв.` : 'нет'}, изображений чертежей — {images}. Цены mc.ru от{' '}
         {dateDay(ctx.order.pricesUpdatedAt)}. Данные хранятся только до перезагрузки страницы.
       </p>
-      <div className="grid gap-2">
+      <div className="divide-y divide-foreground/6 overflow-hidden rounded-lg bg-card ring-1 ring-foreground/8">
         <Block title="Заявка клиента">
           {ctx.order.request ? <Pre>{ctx.order.request}</Pre> : <p className="text-muted-foreground">Заявку не вставляли.</p>}
         </Block>
@@ -83,7 +87,7 @@ export function AiContextView(): ReactElement {
           )}
         </Block>
         <Block title="Цены металла" count={ctx.groups.length}>
-          <ul className="space-y-0.5 tabular-nums">
+          <ul className="space-y-1 tabular-nums">
             {ctx.groups.map((g) => {
               const o = g.offers.find((x) => x.sheet === g.chosenSheet) ?? g.offers[0];
               return (
@@ -97,7 +101,7 @@ export function AiContextView(): ReactElement {
           </ul>
         </Block>
         <Block title="Ставки доп. операций" count={ctx.rates.extraOps.length}>
-          <ul className="space-y-0.5 tabular-nums">
+          <ul className="space-y-1 tabular-nums">
             {ctx.rates.extraOps.map((r) => (
               <li key={r.label}>
                 {r.label} — {n1(r.price)}
@@ -107,7 +111,7 @@ export function AiContextView(): ReactElement {
           </ul>
         </Block>
       </div>
-      <Button variant="ghost" size="xs" onClick={() => void copyJson(ctx)} className="text-muted-foreground">
+      <Button variant="ghost" size="xs" onClick={() => void copyJson(ctx)} className="-ml-2 text-muted-foreground hover:text-foreground">
         <Copy aria-hidden />
         Скопировать данные (JSON)
       </Button>

@@ -47,4 +47,18 @@ export default defineConfig({
     ],
   },
   server: { port: 5173, open: false },
+  build: {
+    rolldownOptions: {
+      output: {
+        // Библиотеки — отдельными файлами: после выкладки новой версии браузер берёт их из кэша и качает только код
+        // приложения. pdf.js сюда не входит — он грузится лениво, при первом PDF
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
+            { name: 'vendor', test: /[\\/]node_modules[\\/](?!pdfjs-dist[\\/])/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
 });

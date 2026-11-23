@@ -2,7 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast } from 'sonner';
 import { App } from './App.tsx';
-import { Toaster } from '@/components/ui/sonner.tsx';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary.tsx';
+import { AppToaster } from '@/components/common/AppToaster.tsx';
 import { TooltipProvider } from '@/components/ui/tooltip.tsx';
 import { initTheme } from '@/components/ui/theme.ts';
 import { APP_UPDATED } from './pdfImport.ts';
@@ -42,9 +43,11 @@ window.fetch = async (...args: Parameters<typeof fetch>) => {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <TooltipProvider delayDuration={300}>
-      <App />
-      {/* телефон: уведомления над нижней кнопкой «Скопировать для клиента» */}
-      <Toaster position="bottom-right" visibleToasts={3} mobileOffset={{ bottom: 80 }} />
+      <ErrorBoundary scope="app">
+        <App />
+      </ErrorBoundary>
+      {/* справа внизу; при открытой боковой панели — слева; на телефоне — над нижней кнопкой «Скопировать для клиента» */}
+      <AppToaster />
     </TooltipProvider>
   </StrictMode>,
 );

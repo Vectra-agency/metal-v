@@ -1,11 +1,12 @@
-// Применённое изменение ИИ: значок «✦ ИИ» у поля; во всплывающем окне — «было → стало», причина с цитатами,
-// ≈ Δ клиенту и «Вернуть {было}» (для исключённой позиции — «Вернуть в расчёт»).
+// Применённое изменение ИИ: значок «✦ ИИ» у поля (мягкий фиолетовый — «изменено ИИ»); во всплывающем окне —
+// «было → стало», причина с цитатами, ≈ Δ клиенту и «Вернуть {было}» (для исключённой позиции — «Вернуть в расчёт»).
 import { useState, type ReactElement } from 'react';
 import type { AiChange } from '@/ai/apply.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover.tsx';
 import { formatAiValue } from '@/components/common/aiFormat.ts';
 import { rejectSuggestions } from '@/store/aiActions.ts';
+import { AiTile } from './AiMark.tsx';
 import { AiText } from './AiText.tsx';
 import { DeltaLine } from './OfferChip.tsx';
 import { useSuggestionDelta } from './useSuggestionDelta.ts';
@@ -41,18 +42,23 @@ export function AiChangeBadge({ change, positionId }: AiChangeBadgeProps): React
           type="button"
           onClick={(e) => e.stopPropagation()}
           aria-label={`${heading}. Подробнее`}
-          className="focus-ring inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-ai-soft px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-ai hover:bg-ai/15"
+          className="focus-ring inline-flex h-5 shrink-0 items-center gap-0.5 rounded-full bg-ai-soft px-1.5 text-[11px] leading-none font-medium whitespace-nowrap text-ai ring-1 ring-ai/20 transition-colors ring-inset hover:bg-ai/15 aria-expanded:bg-ai/15"
         >
           <span aria-hidden>✦</span> ИИ{disable ? ': исключена' : ''}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80" onClick={(e) => e.stopPropagation()}>
-        <div className="font-medium">{heading}</div>
-        {change.suggestion.reason && (
-          <AiText as="p" text={change.suggestion.reason} positionId={positionId} evidence className="text-xs text-muted-foreground" />
-        )}
-        <DeltaLine delta={delta} className="text-xs" />
-        <div>
+      <PopoverContent align="start" className="w-80 gap-0 overflow-hidden rounded-xl p-0" onClick={(e) => e.stopPropagation()}>
+        <div className="flex gap-2.5 p-3">
+          <AiTile size="sm" />
+          <div className="min-w-0 space-y-1">
+            <div className="text-sm leading-snug font-medium">{heading}</div>
+            {change.suggestion.reason && (
+              <AiText as="p" text={change.suggestion.reason} positionId={positionId} evidence className="text-xs leading-relaxed text-muted-foreground" />
+            )}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t bg-surface/70 px-3 py-2">
+          <DeltaLine delta={delta} className="text-xs font-medium text-foreground/80" />
           <Button
             variant="outline"
             size="xs"

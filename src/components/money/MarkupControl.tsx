@@ -1,4 +1,4 @@
-// Наценка: пресеты 30/50/70/100 % и своя (поле %). Своё значение — ни один пресет не нажат.
+// Наценка: пресеты 30/50/70/100 % сегментами и своя (поле %). Своё значение — ни один сегмент не выбран.
 import type { ReactElement } from 'react';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
@@ -9,9 +9,13 @@ import { useStore } from '@/store/store.ts';
 
 export const MARKUP_PRESETS: readonly number[] = [30, 50, 70, 100];
 
-/** Нажатый пункт переключателя — заливкой (бледный bg-muted почти не виден): наценка, округление цены за шт */
-export const TOGGLE_ON =
-  'pointer-coarse:h-9 data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:hover:bg-primary/90';
+/** Сегмент на «дорожке»: выбранный — белая плашка с тенью, остальные — приглушённый текст */
+const SEGMENT = cn(
+  'h-7 min-w-11 rounded-md px-2 text-[13px] font-medium tabular-nums text-muted-foreground pointer-coarse:h-8',
+  'hover:bg-foreground/[0.05] hover:text-foreground',
+  'data-[state=on]:bg-card data-[state=on]:font-semibold data-[state=on]:text-foreground data-[state=on]:shadow-sm data-[state=on]:ring-1 data-[state=on]:ring-foreground/10 data-[state=on]:hover:bg-card',
+  'dark:data-[state=on]:bg-white/12 dark:data-[state=on]:ring-white/10 dark:data-[state=on]:hover:bg-white/12',
+);
 
 /** Маржа от цены при наценке m: m / (100 + m) — «33,3 %» при 50 % */
 export const marginOf = (m: number): number => (m > -100 ? (m / (100 + m)) * 100 : 0);
@@ -23,28 +27,31 @@ export function MarkupControl({ className }: { className?: string }): ReactEleme
   const m = useStore((s) => s.order.markupPct);
   const preset = MARKUP_PRESETS.includes(m) ? String(m) : '';
   return (
-    <div className={cn('flex flex-wrap items-center gap-1.5', className)}>
+    <div className={cn('flex flex-wrap items-center gap-2', className)}>
       <ToggleGroup
         type="single"
-        variant="outline"
         size="sm"
-        spacing={0}
+        spacing={0.5}
         value={preset}
         onValueChange={(v) => v && setMarkup(Number(v))}
         aria-label="Наценка, пресеты"
+        className="rounded-lg bg-muted p-0.5 ring-1 ring-foreground/5 ring-inset"
       >
         {MARKUP_PRESETS.map((p) => (
-          <ToggleGroupItem
-            key={p}
-            value={String(p)}
-            aria-label={`Наценка ${p} %`}
-            className={cn('tabular-nums group-data-[spacing=0]/toggle-group:px-1.5', TOGGLE_ON)}
-          >
+          <ToggleGroupItem key={p} value={String(p)} aria-label={`Наценка ${p} %`} className={SEGMENT}>
             {`${p}${NBSP}%`}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <NumInput value={m} onChange={setMarkup} max={1000} suffix="%" aria-label="Своя наценка, %" size="sm" className="w-16" />
+      <NumInput
+        value={m}
+        onChange={setMarkup}
+        max={1000}
+        suffix="%"
+        aria-label="Своя наценка, %"
+        // своя наценка (не пресет) — поле и есть выбранное значение: выделено
+        className={cn('w-18', !preset && 'border-foreground/25 ring-2 ring-ring/15')}
+      />
     </div>
   );
 }

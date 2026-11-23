@@ -1,5 +1,5 @@
-// Столбец «Проверка»: значок худшего открытого замечания и их число; проверено ИИ без замечаний — галочка.
-// Подсказка перечисляет замечания; для диктора — то же словами.
+// Столбец «Проверка»: число открытых замечаний — мягкой плашкой цвета худшего (значок + число); проверено ИИ без
+// замечаний — тихая галочка. Подсказка перечисляет замечания; для диктора — то же словами.
 import { memo, type ReactElement } from 'react';
 import type { AttentionItem } from '@/attention.ts';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
@@ -27,15 +27,24 @@ function StatusCellImpl({ items, inScope, word, className }: StatusCellProps): R
   if (!n && !inScope) return null;
   const problem = items.some((i) => i.severity === 'problem');
   const label = statusText(items, inScope);
+  // плашка: в таблице — компактная (значок + число), в шапке карточки — со словом
+  const pill = cn('h-5 rounded-full [&>svg]:size-3', word ? 'gap-1 px-2 text-xs font-medium' : 'gap-0.5 px-1.5 text-[11px] font-semibold');
   const icon = n ? (
-    <StatusIcon kind={problem ? 'problem' : 'check'} count={word ? undefined : n} label={word ? remarksWord(n) : undefined} />
+    <StatusIcon
+      kind={problem ? 'problem' : 'check'}
+      count={word ? undefined : n}
+      label={word ? remarksWord(n) : undefined}
+      className={cn(pill, problem ? 'bg-danger-soft' : 'bg-warn-soft')}
+    />
+  ) : word ? (
+    <StatusIcon kind="ok" label="замечаний нет" className={cn(pill, 'bg-ok-soft')} />
   ) : (
-    <StatusIcon kind="ok" label={word ? 'замечаний нет' : undefined} className={cn(!word && 'text-ok/70')} />
+    <StatusIcon kind="ok" className="text-ok/70 [&>svg]:size-4" />
   );
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span role="img" aria-label={label} className={cn('inline-flex items-center text-[13px] font-medium', className)}>
+        <span role="img" aria-label={label} className={cn('inline-flex cursor-default items-center text-[13px] font-medium', className)}>
           {icon}
         </span>
       </TooltipTrigger>

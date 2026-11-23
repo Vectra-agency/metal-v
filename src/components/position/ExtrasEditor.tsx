@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
+import { Money } from '@/components/common/Money.tsx';
 import { NumInput } from '@/components/common/NumInput.tsx';
 import { Plus, X } from '@/components/common/icons.ts';
 import type { AiState } from '@/core/ai.ts';
@@ -13,6 +14,7 @@ import { n0, n1, n2, NBSP, rub } from '@/format.ts';
 import type { OrderPosition } from '@/order.ts';
 import { editPosition } from '@/store/actions.ts';
 import { useStore } from '@/store/store.ts';
+import { Section } from './Section.tsx';
 
 /** ₽/шт по ставке из «Расценок» и формула для подсказки */
 export function presetPrice(rate: ExtraRate, p: OrderPosition, r: PosResult | undefined): { perPiece: number; formula: string } {
@@ -61,7 +63,7 @@ export function ExtrasEditor({ base, pos, r }: ExtrasEditorProps): ReactElement 
   const ai = useStore((s) => s.order.ai);
   const extras = pos.extras;
   const list = useRef<HTMLUListElement>(null);
-  // новая строка: курсор в название («+ строка») или в сумму (работа без расчёта по детали, например сварка)
+  // новая строка: курсор в название («Своя работа») или в сумму (работа без расчёта по детали, например сварка)
   const [focusNew, setFocusNew] = useState<{ field: 'label' | 'price'; row: number } | null>(null);
   useEffect(() => {
     if (!focusNew || extras.length <= focusNew.row) return;
@@ -73,11 +75,20 @@ export function ExtrasEditor({ base, pos, r }: ExtrasEditorProps): ReactElement 
   }, [focusNew, extras.length]);
   const set = (next: Extra[]) => editPosition(base.id, { extras: next });
   const patchAt = (i: number, patch: Partial<Extra>) => set(extras.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  const total = extras.reduce((a, e) => a + (Number.isFinite(e.perPiece) ? e.perPiece : 0), 0);
   return (
-    <section aria-labelledby="extras-h" data-sheet-focus="extras" className="space-y-3">
-      <h3 id="extras-h" className="text-sm font-semibold">
-        Доп. работы на 1 шт
-      </h3>
+    <Section
+      headingId="extras-h"
+      title="Доп. работы на 1 шт"
+      data-sheet-focus="extras"
+      aside={
+        extras.length > 0 && (
+          <span className="text-sm text-muted-foreground">
+            итого <Money value={total} className="font-semibold text-foreground" />
+          </span>
+        )
+      }
+    >
       {extras.length > 0 ? (
         <ul ref={list} className="space-y-1.5">
           {extras.map((e, i) => (
@@ -87,7 +98,7 @@ export function ExtrasEditor({ base, pos, r }: ExtrasEditorProps): ReactElement 
                 placeholder="Название"
                 aria-label="Название работы"
                 onChange={(ev) => patchAt(i, { label: ev.target.value })}
-                className="h-8 min-w-0 flex-1"
+                className="h-8 min-w-0 flex-1 pointer-coarse:h-9"
               />
               {e.aiId && (
                 <Tooltip>
@@ -100,7 +111,13 @@ export function ExtrasEditor({ base, pos, r }: ExtrasEditorProps): ReactElement 
                 </Tooltip>
               )}
               <NumInput value={e.perPiece} suffix="₽" aria-label={`Цена за 1 шт, ₽: ${e.label || 'работа'}`} onChange={(v) => patchAt(i, { perPiece: v })} className="w-28" />
-              <Button size="icon-sm" variant="ghost" aria-label="Удалить работу" onClick={() => set(extras.filter((_, j) => j !== i))}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Удалить работу"
+                onClick={() => set(extras.filter((_, j) => j !== i))}
+                className="text-muted-foreground hover:text-destructive pointer-coarse:size-9"
+              >
                 <X />
               </Button>
             </li>
@@ -109,54 +126,56 @@ export function ExtrasEditor({ base, pos, r }: ExtrasEditorProps): ReactElement 
       ) : (
         <p className="text-sm text-muted-foreground">Нет доп. работ.</p>
       )}
-      {rates.length > 0 && <p className="text-xs text-muted-foreground">Добавить из «Расценок» — ₽ на 1 шт по размерам этой детали:</p>}
-      <div className="flex flex-wrap gap-1.5">
-        {rates.map((rate) => {
-          const { perPiece, formula } = presetPrice(rate, pos, r);
-          // по детали не посчитать (метры шва) — показываем ставку, сумму вводят сами
-          const manual = perPiece <= 0;
-          return (
-            <Tooltip key={rate.label + rate.unit}>
-              <TooltipTrigger asChild>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  className="font-normal"
-                  onClick={() => {
-                    set([...extras, { label: rate.label, perPiece }]);
-                    if (manual) setFocusNew({ field: 'price', row: extras.length });
-                  }}
-                >
-                  + {rate.label}{' '}
-                  {manual ? (
-                    <span className="text-muted-foreground">
-                      · {n0(rate.price)}
-                      {NBSP}₽/{rate.unit}
-                    </span>
-                  ) : (
-                    <span className="tabular-nums">→ {rub(perPiece)}</span>
-                  )}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-80">
-                {formula}
-                {rate.note ? ` (${rate.note})` : ''}
-              </TooltipContent>
-            </Tooltip>
-          );
-        })}
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={() => {
-            set([...extras, { label: '', perPiece: 0 }]);
-            setFocusNew({ field: 'label', row: extras.length });
-          }}
-        >
-          <Plus />
-          строка
-        </Button>
+      {rates.length > 0 && <p className="pt-1 text-xs text-muted-foreground">Добавить из «Расценок» — ₽ на 1 шт по размерам этой детали:</p>}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-1.5 @md:grid-cols-2">
+          {rates.map((rate) => {
+            const { perPiece, formula } = presetPrice(rate, pos, r);
+            // по детали не посчитать (метры шва) — показываем ставку, сумму вводят сами
+            const manual = perPiece <= 0;
+            return (
+              <Tooltip key={rate.label + rate.unit}>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="h-auto min-h-8 w-full justify-start gap-1.5 bg-surface px-2.5 py-1.5 text-left font-normal whitespace-normal text-foreground ring-1 ring-foreground/6 ring-inset hover:bg-muted pointer-coarse:min-h-9 dark:hover:bg-foreground/10"
+                    onClick={() => {
+                      set([...extras, { label: rate.label, perPiece }]);
+                      if (manual) setFocusNew({ field: 'price', row: extras.length });
+                    }}
+                  >
+                    <Plus aria-hidden className="text-muted-foreground" />
+                    <span className="min-w-0 leading-snug">{rate.label}</span>
+                    {manual ? (
+                      <span className="ml-auto pl-2 text-xs whitespace-nowrap text-muted-foreground">
+                        {n0(rate.price)}
+                        {NBSP}₽/{rate.unit}
+                      </span>
+                    ) : (
+                      <span className="ml-auto pl-2 font-medium whitespace-nowrap tabular-nums">{rub(perPiece)}</span>
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-80">
+                  {formula}
+                  {rate.note ? ` (${rate.note})` : ''}
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+          <Button
+            variant="ghost"
+            className="h-8 w-full justify-start gap-1.5 px-2.5 text-muted-foreground pointer-coarse:h-9"
+            onClick={() => {
+              set([...extras, { label: '', perPiece: 0 }]);
+              setFocusNew({ field: 'label', row: extras.length });
+            }}
+          >
+            <Plus aria-hidden />
+            Своя работа
+          </Button>
+        </div>
       </div>
-    </section>
+    </Section>
   );
 }

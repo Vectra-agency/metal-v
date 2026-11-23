@@ -1,6 +1,6 @@
-// Этапы в шапке (ui-spec §2.2.1): «Файлы», «Цены», «ИИ» — значок + слово или число. Во время запуска — по этапам,
-// до запуска (заказ из прошлой сессии) — по состоянию: позиции, справочник цен, анализ в заказе.
-// Нажатие открывает «Заявка и документы» на нужном разделе.
+// Этапы в шапке (ui-spec §2.2.1): «Файлы», «Цены», «ИИ» — одна группа-плашка, у каждого значок состояния и слово
+// или число. Во время запуска — по этапам (идущий — с бегущим бликом), до запуска (заказ из прошлой сессии) — по
+// состоянию: позиции, справочник цен, анализ в заказе. Нажатие открывает «Заявка и документы» на нужном разделе.
 import type { ReactElement, ReactNode } from 'react';
 import { cn } from '@/lib/utils.ts';
 import { Button } from '@/components/ui/button.tsx';
@@ -22,7 +22,18 @@ const ddmm = (w: string | number | null | undefined) => (w ? dateDay(w).slice(0,
 
 const SECTION: Record<Exclude<StageId, 'calc'>, RequestSection> = { files: 'journal', prices: 'stages', ai: 'stages' };
 
-function Pill({ stage, icon, text, detail, className }: { stage: Exclude<StageId, 'calc'>; icon: ReactNode; text: ReactNode; detail: string; className?: string }): ReactElement {
+type Tone = 'default' | 'muted' | 'danger';
+
+interface PillProps {
+  stage: Exclude<StageId, 'calc'>;
+  icon?: ReactNode; // значок состояния
+  running?: boolean; // идёт: спиннер вместо значка и блик по плашке
+  text: ReactNode;
+  detail: string;
+  tone?: Tone;
+}
+
+function Pill({ stage, icon, running = false, text, detail, tone = 'default' }: PillProps): ReactElement {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -32,9 +43,15 @@ function Pill({ stage, icon, text, detail, className }: { stage: Exclude<StageId
           data-pill={stage}
           aria-label={`Этап «${STAGE_LABEL[stage]}»: ${detail}`}
           onClick={() => openSheet({ kind: 'request', section: SECTION[stage] })}
-          className={cn('shrink-0 gap-1.5 px-2 font-normal tabular-nums [&_svg]:size-3.5', className)}
+          className={cn(
+            'relative h-7 shrink-0 gap-1.5 overflow-hidden rounded-md px-2 text-xs font-medium tabular-nums [&_svg]:size-3.5',
+            'hover:bg-card hover:shadow-xs dark:hover:bg-foreground/[0.08]',
+            tone === 'muted' ? 'text-muted-foreground' : tone === 'danger' ? 'text-danger hover:text-danger' : 'text-foreground/85',
+          )}
         >
-          {icon}
+          {/* идёт работа — по плашке бежит блик */}
+          {running && <span aria-hidden className="pointer-events-none absolute inset-0 animate-shimmer" />}
+          {running ? <Spinner aria-hidden role="presentation" aria-label={undefined} /> : icon}
           <span className="whitespace-nowrap">{text}</span>
         </Button>
       </TooltipTrigger>
@@ -42,8 +59,6 @@ function Pill({ stage, icon, text, detail, className }: { stage: Exclude<StageId
     </Tooltip>
   );
 }
-
-const spin = <Spinner aria-hidden role="presentation" aria-label={undefined} />;
 
 /** Ошибки чтения файлов в последнем разборе (записи журнала уровня error после начала этапа «Файлы») */
 const parseErrors = (s: AppState): number => {
@@ -60,7 +75,7 @@ function FilesPill(): ReactElement {
   const errors = useStore(parseErrors);
   if (stage.status === 'running') {
     const text = parse && parse.total ? `Чтение ${parse.done}/${parse.total}` : 'Чтение…';
-    return <Pill stage="files" icon={spin} text={text} detail={stage.detail || 'Читаю файлы…'} />;
+    return <Pill stage="files" running text={text} detail={stage.detail || 'Читаю файлы…'} />;
   }
   const detail = stage.detail || `${n} ${plural(n, 'позиция', 'позиции', 'позиций')}`;
   if (errors) {
@@ -86,13 +101,14 @@ function PricesPill(): ReactElement {
   const maxAge = useStore((s) => s.settings.priceMaxAgeHours ?? 24);
   const { res } = useDerived();
   if (!loaded || stage.status === 'running' || busy) {
-    return <Pill stage="prices" icon={spin} text="Цены…" detail={(stage.status === 'running' && stage.detail) || busy || 'Загрузка цен…'} />;
+    return <Pill stage="prices" running text="Цены…" detail={(stage.status === 'running' && stage.detail) || busy || 'Загрузка цен…'} />;
   }
   if (!live) {
     return (
       <Pill
         stage="prices"
         icon={<CircleMinus aria-hidden className="text-muted-foreground" />}
+        tone="muted"
         text={`Цены: снимок ${ddmm(book.updatedAt)}`}
         detail={`Статическая версия: цены из снимка от ${dateDay(book.updatedAt)}, обновление недоступно`}
       />
@@ -133,7 +149,7 @@ function AiPill(): ReactElement {
   const now = useNow(running);
   if (running) {
     const text = run ? `ИИ ${elapsed(now - run.startedAt)}` : 'ИИ…';
-    return <Pill stage="ai" icon={spin} text={text} detail={run ? jobDetail(run.job, run.startedAt, server?.model ?? null, now) : 'Анализ ИИ…'} />;
+    return <Pill stage="ai" running text={text} detail={run ? jobDetail(run.job, run.startedAt, server?.model ?? null, now) : 'Анализ ИИ…'} />;
   }
   if (pending) {
     return (
@@ -151,7 +167,7 @@ function AiPill(): ReactElement {
     );
   }
   if (outcome.kind === 'error') {
-    return <Pill stage="ai" icon={<CircleX aria-hidden className="text-danger" />} text="ИИ: ошибка" detail={outcome.message} />;
+    return <Pill stage="ai" icon={<CircleX aria-hidden />} tone="danger" text="ИИ: ошибка" detail={outcome.message} />;
   }
   if (analysis && outdated) {
     return (
@@ -175,15 +191,18 @@ function AiPill(): ReactElement {
         : server && !server.configured
           ? 'ИИ не подключён на сервере'
           : 'Анализ ИИ не выполнялся';
-  return <Pill stage="ai" icon={<CircleMinus aria-hidden className="text-muted-foreground" />} text="Без ИИ" detail={why} />;
+  return <Pill stage="ai" icon={<CircleMinus aria-hidden />} tone="muted" text="Без ИИ" detail={why} />;
 }
 
-/** Три пилюли этапов; на пустом экране не показываются */
+/** Три этапа одной плашкой; на пустом экране не показываются */
 export function StagePills({ className }: { className?: string }): ReactElement | null {
   const empty = useStore((s) => !s.pipeline.processing && !s.order.positions.length);
   if (empty) return null;
   return (
-    <nav aria-label="Этапы расчёта" className={cn('flex items-center gap-0.5', className)}>
+    <nav
+      aria-label="Этапы расчёта"
+      className={cn('flex items-center gap-0.5 rounded-lg bg-foreground/[0.04] p-0.5 ring-1 ring-foreground/[0.06] ring-inset dark:bg-foreground/[0.05]', className)}
+    >
       <FilesPill />
       <PricesPill />
       <AiPill />

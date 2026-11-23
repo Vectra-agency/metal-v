@@ -68,6 +68,15 @@ function Label({ children }: { children: string }): ReactElement {
   return <span className="text-xs text-muted-foreground">{children}</span>;
 }
 
+/** Знак формулы: «+», «=» */
+function Op({ children }: { children: string }): ReactElement {
+  return (
+    <span aria-hidden className="text-muted-foreground/70">
+      {children}
+    </span>
+  );
+}
+
 /** Сумма как в «Итоге заказа»: «коп.» — с копейками, иначе целые рубли; цены не загружены — «—» */
 function Amount({ q, v, loaded, className }: { q: Quote; v: number; loaded: boolean; className?: string }): ReactElement {
   if (!loaded) return <Money value={null} className={className} />;
@@ -87,46 +96,41 @@ export function MoneyStrip(): ReactElement | null {
       role="region"
       aria-label="Итог заказа, кратко"
       className={cn(
-        'fixed inset-x-0 top-(--header-h) z-30 h-(--strip-h) border-b bg-background/95 backdrop-blur',
-        'duration-200 animate-in fade-in-0 slide-in-from-top-2',
+        'fixed inset-x-0 top-(--header-h) z-30 h-(--strip-h) border-b border-border/70 bg-background/90 backdrop-blur-xl backdrop-saturate-150',
+        'shadow-[0_6px_16px_-12px_oklch(0.2_0.02_265/0.18)] duration-200 ease-out-soft animate-in fade-in-0 slide-in-from-top-1',
       )}
     >
       <div className="mx-auto flex h-full w-full max-w-[1920px] items-center gap-3 px-4 max-sm:gap-2 max-sm:px-3 lg:px-6">
         {/* группы не рвутся: что не помещается в строку, уходит на скрытую вторую строку целиком (а не обрезается посреди числа) */}
         <div
           className={cn(
-            'flex h-6 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden text-sm whitespace-nowrap tabular-nums max-sm:gap-x-1.5',
+            'flex h-6 min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5 overflow-hidden text-sm whitespace-nowrap tabular-nums transition-opacity max-sm:gap-x-1.5',
             d.stale && 'opacity-70',
           )}
         >
           {/* формула целиком — от 1280 px */}
           <span className="hidden items-baseline gap-x-2 xl:inline-flex">
             <Label>Себестоимость</Label>
-            <Amount q={q} v={q.cost} loaded={loaded} className="font-semibold" />
-            <span className="text-muted-foreground">+</span>
+            <Amount q={q} v={q.cost} loaded={loaded} className="font-medium" />
+            <Op>+</Op>
             <Label>наценка</Label>
-            <span className="font-semibold">{`${n1(m)}${NBSP}%`}</span>
-            <span className="text-muted-foreground">=</span>
+            <span className="font-medium">{`${n1(m)}${NBSP}%`}</span>
+            <Op>=</Op>
           </span>
           <span className="inline-flex items-baseline gap-x-2 max-sm:gap-x-1">
             <Label>Цена клиенту</Label>
-            <Amount q={q} v={q.total} loaded={loaded} className="text-base font-semibold max-sm:text-sm" />
+            <Amount q={q} v={q.total} loaded={loaded} className="text-[15px] font-semibold tracking-tight max-sm:text-sm" />
           </span>
-          {/* на телефоне — без «·», цена мельче, промежутки уже: выручка с копейками («коп.») остаётся в строке */}
+          {/* на телефоне — без разделителя, цена мельче, промежутки уже: выручка с копейками («коп.») остаётся в строке */}
           <span className="inline-flex items-baseline gap-x-2 max-sm:gap-x-1">
-            <span aria-hidden className="mx-1 text-border max-lg:hidden">
-              │
-            </span>
-            <span className="text-muted-foreground max-sm:hidden lg:hidden" aria-hidden>
-              ·
-            </span>
+            <span aria-hidden className="mx-1.5 h-3.5 w-px self-center bg-border max-sm:hidden" />
             <Label>Выручка</Label>
-            <Amount q={q} v={q.revenue} loaded={loaded} className="font-semibold" />
-            <span className="text-muted-foreground max-lg:hidden">· маржа {pct1(q.marginPct)}</span>
+            <Amount q={q} v={q.revenue} loaded={loaded} className="font-medium" />
+            <span className="text-xs text-muted-foreground max-lg:hidden">· маржа {pct1(q.marginPct)}</span>
           </span>
         </div>
         <Select value={preset ? String(m) : 'own'} onValueChange={(v) => v !== 'own' && setMarkup(Number(v))}>
-          <SelectTrigger size="sm" aria-label="Наценка" className="w-[8.75rem] max-lg:hidden">
+          <SelectTrigger size="sm" aria-label="Наценка" className="w-35 max-lg:hidden">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="end">

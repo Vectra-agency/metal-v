@@ -1,9 +1,10 @@
-// Замечание уровня заказа (цены, заявка, раскрой) в боковой панели: заголовок, полный текст, цитаты, действия
-// и переход на нужную вкладку. Решено (или исчезло) — «Замечание решено».
+// Замечание уровня заказа (цены, заявка, раскрой) в боковой панели: раздел, заголовок, полный текст, цитаты,
+// действия и переход на нужную вкладку. Решено (или исчезло) — «Замечание решено».
+// Отступы по краям даёт панель (PositionSheet).
 import type { ReactElement } from 'react';
+import { ArrowRight, Check } from 'lucide-react';
 import { SECTION_TITLE, type SectionId } from '@/attention.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { StatusIcon } from '@/components/common/StatusIcon.tsx';
 import { setTab } from '@/store/actions.ts';
 import { useDerived } from '@/store/derived.tsx';
 import { useStore } from '@/store/store.ts';
@@ -26,20 +27,24 @@ export function AttentionItemPanel({ itemId }: AttentionItemPanelProps): ReactEl
   const item = attention.items.find((i) => i.id === itemId);
   if (!item || item.closed) {
     return (
-      <div className="space-y-1 px-5 py-4">
-        <StatusIcon kind="ok" label="Замечание решено" className="text-sm font-medium" />
-        <p className="text-sm text-muted-foreground">Можно перейти к следующему или закрыть панель.</p>
+      <div role="status" className="animate-fade-up flex flex-col items-center gap-1.5 px-4 py-10 text-center">
+        <span aria-hidden className="mb-1.5 grid size-10 place-items-center rounded-full bg-ok-soft text-ok ring-1 ring-ok/20 ring-inset">
+          <Check className="size-5" />
+        </span>
+        <div className="text-sm font-semibold">Замечание решено</div>
+        <p className="max-w-xs text-sm text-muted-foreground">Можно перейти к следующему или закрыть панель.</p>
       </div>
     );
   }
   const link = TAB_OF[item.section];
   return (
-    <div className="space-y-3 px-5 py-4">
-      <div className="text-xs font-medium text-muted-foreground">{SECTION_TITLE[item.section]}</div>
+    <div className="space-y-4">
+      <div className="label-caps">{SECTION_TITLE[item.section]}</div>
       <AttentionItemView item={item} dense={false} current={!!triage && triage.ids[triage.index] === item.id} />
       {link && (
-        <Button variant="link" size="sm" className="h-auto px-0" onClick={() => setTab(link.tab)}>
+        <Button variant="outline" size="sm" onClick={() => setTab(link.tab)}>
           Открыть вкладку «{link.label}»
+          <ArrowRight aria-hidden />
         </Button>
       )}
     </div>
