@@ -51,11 +51,16 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // Библиотеки — отдельными файлами: после выкладки новой версии браузер берёт их из кэша и качает только код
-        // приложения. pdf.js сюда не входит — он грузится лениво, при первом PDF
+        // приложения. pdf.js сюда не входит — он грузится лениво, при первом PDF; three.js с React Three Fiber и их
+        // зависимости — тоже: только с видом «3D» в гибах (src/components/position/FoldPanel.tsx)
         codeSplitting: {
           groups: [
             { name: 'react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20 },
-            { name: 'vendor', test: /[\\/]node_modules[\\/](?!pdfjs-dist[\\/])/, priority: 10 },
+            {
+              name: 'vendor',
+              test: /[\\/]node_modules[\\/](?!(pdfjs-dist|three|@react-three|its-fine|suspend-react|react-use-measure|zustand|use-sync-external-store|buffer|base64-js|ieee754)[\\/])/,
+              priority: 10,
+            },
           ],
         },
       },

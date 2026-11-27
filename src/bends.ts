@@ -12,6 +12,7 @@ export interface BendSource {
   kind: 'dxf' | 'pdf' | 'twin' | 'none';
   text: string; // «8 линий гиба на чертеже PDF (стр. 1, М 1:10)»
   preview: Preview | null; // контур с линиями для показа
+  scale: number; // мм детали на единицу эскиза: DXF — 1, вид PDF — масштаб вида (для 3D)
   lines: BendLine[]; // засчитанные гибом (по порядку — номера на эскизе)
   rejected: BendLine[]; // не засчитанные — с причиной
   twin?: string; // обозначение исполнения, с которого взяты гибы
@@ -47,6 +48,7 @@ function fromPdf(p: OrderPosition): Omit<BendSource, 'kind' | 'text'> | null {
   const real = p.bendLengths && p.bendLengths.length === pv.bends.length ? p.bendLengths : null;
   return {
     preview: pv,
+    scale: meta.scale,
     lines: pv.bends.map((a, i) => ({ pts: a, len: real?.[i] ?? plen(a) * meta.scale, why: pv.bendWhy?.[i] ?? 'линия сгиба на чертеже' })),
     rejected: (pv.notBends ?? []).map((r) => ({ pts: r.pts, len: plen(r.pts) * meta.scale, why: r.why })),
   };
@@ -58,6 +60,7 @@ function fromDxf(p: OrderPosition): Omit<BendSource, 'kind' | 'text'> | null {
   const real = p.bendLengths && p.bendLengths.length === pv.bends.length ? p.bendLengths : null;
   return {
     preview: pv,
+    scale: 1,
     lines: pv.bends.map((a, i) => ({ pts: a, len: real?.[i] ?? plen(a), why: pv.bendWhy?.[i] ?? 'прямая внутри детали' })),
     rejected: (pv.notBends ?? []).map((r) => ({ pts: r.pts, len: plen(r.pts), why: r.why })),
   };
@@ -76,6 +79,7 @@ export function bendSource(p: OrderPosition, all?: OrderPosition[]): BendSource 
       kind: 'twin',
       text: `с исполнения ${p.bendsNote ?? 'того же чертежа'} — на виде этой детали линий гиба нет`,
       preview: src?.preview ?? null,
+      scale: src?.scale ?? 1,
       lines: src?.lines ?? [],
       rejected: src?.rejected ?? [],
       twin: p.bendsNote,

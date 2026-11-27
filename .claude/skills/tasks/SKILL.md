@@ -75,6 +75,7 @@ node scripts/test-quote.ts      # КП
 node scripts/test-ai.ts         # ИИ-анализ и API (без сети)
 node scripts/test-client-ai.ts  # клиентский слой ИИ, разбор файлов
 npm run test-history            # история заказов и вход
+npm run test-fold               # 3D-гибка развёртки (src/fold.ts)
 ```
 
 Правки расчёта цены — ещё сверка со счетами (`npm run check-invoices -- <папка>`, см. README). Правки интерфейса —

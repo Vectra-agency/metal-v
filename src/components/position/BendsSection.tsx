@@ -1,23 +1,33 @@
 // «Гибы» в карточке позиции: сколько в расчёте и откуда (линии DXF, чертёж PDF, исполнение того же чертежа, вручную,
 // ИИ), эскиз с каждым гибом своим цветом и номером, почему каждая линия — гиб, какие линии гибом не засчитаны и почему,
 // и разбор гибов ИИ (сколько гибов он видит и на чём это основано) — даже если с расчётом совпадает.
-import { useMemo, type ReactElement } from 'react';
+// Вид «3D» — та же развёртка, согнутая по линиям гиба (FoldPanel, грузится отдельно вместе с three.js).
+import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 import type { AiChange } from '@/ai/apply.ts';
 import { bendSource } from '@/bends.ts';
 import { AiText } from '@/components/ai/AiText.tsx';
 import { CatDot } from '@/components/common/CostBar.tsx';
 import { Check, Sparkles, TriangleAlert, X } from '@/components/common/icons.ts';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary.tsx';
 import { bendColor, PartPreview } from '@/components/common/PartPreview.tsx';
+import { Skeleton } from '@/components/ui/skeleton.tsx';
 import { n0, NBSP, plural } from '@/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
 import { useStore } from '@/store/store.ts';
+import { Segmented } from './Segmented.tsx';
 import { CHIP, Section } from './Section.tsx';
+
+const FoldPanel = lazy(() => import('./FoldPanel.tsx'));
+
+/** Вид эскиза гибов — последний выбранный (на время открытой страницы) */
+type BendView = 'flat' | '3d';
+let lastView: BendView = 'flat';
 
 const bendsWord = (n: number) => `${n}${NBSP}${plural(n, 'гиб', 'гиба', 'гибов')}`;
 
 /** Номер гиба — кружок цвета линии на эскизе */
-function BendNo({ i }: { i: number }): ReactElement {
+export function BendNo({ i }: { i: number }): ReactElement {
   return (
     <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold text-white tabular-nums shadow-2xs" style={{ background: bendColor(i) }}>
       {i + 1}
@@ -29,6 +39,11 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
   const all = useStore((s) => s.order.positions);
   const review = useStore((s) => s.order.ai?.analysis.bends?.find((b) => b.id === base.id));
   const src = useMemo(() => bendSource(base, all), [base, all]);
+  const [view, setViewState] = useState<BendView>(lastView);
+  const setView = (v: BendView) => {
+    lastView = v;
+    setViewState(v);
+  };
   const count = pos.bends;
   if (!src && !review && count === 0) return null;
 
@@ -62,12 +77,33 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
 
       {src?.preview && (src.lines.length > 0 || src.rejected.length > 0) && (
         <figure className="space-y-2">
-          <div className="rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset">
-            <PartPreview preview={src.preview} size="large" numbered notBends className="bg-transparent" />
-          </div>
-          <figcaption className="px-0.5 text-xs text-muted-foreground">
-            {src.kind === 'dxf' ? 'Контур из DXF' : 'Вид на чертеже PDF'}: гибы — цветом с номером, серым с «×» — линии, которые гибом не засчитаны.
-          </figcaption>
+          {src.lines.length > 0 && (
+            <Segmented<BendView>
+              value={view}
+              onChange={setView}
+              label="Вид гибов"
+              items={[
+                { value: 'flat', label: 'Развёртка' },
+                { value: '3d', label: '3D' },
+              ]}
+            />
+          )}
+          {view === '3d' && src.lines.length > 0 ? (
+            <ErrorBoundary scope="panel" label="3D-вид гибов">
+              <Suspense fallback={<Skeleton className="h-72 w-full rounded-xl sm:h-80" />}>
+                <FoldPanel key={base.id} posId={base.id} src={src} thickness={pos.thickness} />
+              </Suspense>
+            </ErrorBoundary>
+          ) : (
+            <>
+              <div className="rounded-xl bg-surface p-2 ring-1 ring-foreground/5 ring-inset">
+                <PartPreview preview={src.preview} size="large" numbered notBends className="bg-transparent" />
+              </div>
+              <figcaption className="px-0.5 text-xs text-muted-foreground">
+                {src.kind === 'dxf' ? 'Контур из DXF' : 'Вид на чертеже PDF'}: гибы — цветом с номером, серым с «×» — линии, которые гибом не засчитаны.
+              </figcaption>
+            </>
+          )}
         </figure>
       )}
 
