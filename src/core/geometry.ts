@@ -330,7 +330,7 @@ const SHEET_FORMATS = [
   [185, 287], [287, 410], [410, 584], [584, 831], // внутренние рамки ЕСКД
 ];
 
-function looksLikeSheetFrame(b: Box): boolean {
+export function looksLikeSheetFrame(b: Box): boolean {
   const w = b.maxX - b.minX;
   const h = b.maxY - b.minY;
   const [s, l] = w < h ? [w, h] : [h, w];

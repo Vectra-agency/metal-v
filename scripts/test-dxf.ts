@@ -159,6 +159,41 @@ await test('цена не считается, пока не «Считать к�
   assert.match(it2.title, /посчитан как есть/);
 });
 
+await test('задача #2: DXF-чертёж листа А4 с рамкой и штампом — ошибка без «Считать как есть», гибов из штампа нет', () => {
+  const dir = new URL('../../projects/6', import.meta.url).pathname;
+  const files = readdirSync(dir).filter((f) => /\.dxf$/i.test(f));
+  assert.equal(files.length, 3, 'три файла из задачи #2');
+  for (const f of files) {
+    const b = readFileSync(join(dir, f));
+    const p = { ...positionFromDxf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, f, defs), qty: 2 };
+    assert.deepEqual(codes(p.dxfCheck!), ['sheet'], `${f}: только эта ошибка — остальное про рамку, а не про деталь`);
+    assert.match(p.dxfCheck!.issues[0].text, /^В DXF чертёж на листе А4 \(210×297 мм\) с рамкой и штампом/);
+    assert.equal(p.bends, 0, `${f}: линии штампа — не гибы (было 19 × 305 мм)`);
+    assert.equal(p.detectedBends, 0);
+    assert.deepEqual(p.warnings, []);
+    assert.ok(dxfBlocked(p) && isUnpriced(p));
+    const accepted = { ...p, dxfAccepted: true };
+    assert.ok(dxfBlocked(accepted) && isUnpriced(accepted), '«Считать как есть» из старого заказа блокировку не снимает');
+    const it = attIn({ ...emptyOrder(), positions: [accepted] }).open.find((i) => i.kind === 'dxfError')!;
+    assert.equal(it.severity, 'problem');
+    assert.ok(!it.actions.some((a) => a.kind === 'acceptDxf'), 'кнопки «Считать как есть» нет');
+    assert.match(it.text ?? '', /без рамки\. По чертежу деталью стала бы рамка листа, а гибами — линии штампа\. Попросите у клиента DXF развёртки\.$/);
+  }
+});
+
+await test('деталь размером ровно с лист А4 — не чертёж: без штампа и с парой надписей считается как обычно', () => {
+  const T = (x: number, y: number, s: string) => g(['0', 'TEXT', '8', '0', '10', x, '20', y, '40', 5, '1', s]);
+  const plate = run(rect(210, 297) + C(105, 148, 20) + T(30, 30, 'A-01') + T(30, 60, 'ГРАВ'));
+  assert.ok(!codes(plate.c).includes('sheet'), plate.c.issues.map((i) => i.text).join('; '));
+  // лист с основной надписью 185×55 — чертёж, даже без надписей
+  const stamp = L(20, 5, 205, 5) + L(205, 5, 205, 60) + L(205, 60, 20, 60) + L(20, 60, 20, 5);
+  const sheet = run(rect(210, 297) + stamp + C(105, 180, 20));
+  assert.deepEqual(codes(sheet.c), ['sheet']);
+  // формат А3 по надписям: 10 и больше
+  const a3 = run(rect(420, 297) + C(200, 150, 30) + Array.from({ length: 10 }, (_, i) => T(300, 20 + i * 8, `П${i}`)).join(''));
+  assert.match(a3.c.issues[0]?.text ?? '', /на листе А3 \(297×420 мм\)/);
+});
+
 await test('отверстие меньше толщины и узкая перемычка — замечание по толщине позиции (тоньше — замечания нет)', () => {
   const p = posOf(rect(200, 100) + C(10, 50, 8) + C(100, 50, 1), 'ТОНК-1');
   assert.equal(p.dxfCheck?.minHole?.d, 2);

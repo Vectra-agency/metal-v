@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { bendSource } from '../src/bends.ts';
 import { buildFold, fold, kFactor, type FoldInput, type FoldModel } from '../src/fold.ts';
-import { positionFromDxf } from '../src/order.ts';
+import { makePreview, positionFromDxf } from '../src/order.ts';
+import { parseDxf } from '../src/core/dxf.ts';
+import { analyze } from '../src/core/geometry.ts';
 
 let passed = 0;
 const failed: string[] = [];
@@ -181,11 +183,15 @@ await test('DXF → эскиз позиции → 3D: швеллер из фай
 });
 
 await test('тяжёлый эскиз (19 линий гиба, 6 отверстий): строится быстро, без NaN', () => {
-  const f = new URL('../.tasks/files/2/69S31j-ngen_037_1_70_504_dxf.dxf', import.meta.url).pathname;
+  // чертёж листа А4 из задачи #2: позицией он теперь блокируется и гибов не имеет, поэтому эскиз — из сырого разбора:
+  // рамка — «деталь», линии штампа — 19 «гибов»
+  const f = new URL('../../projects/6/ngen_037_1_70_504_dxf.dxf', import.meta.url).pathname;
   if (!existsSync(f)) return console.log('    (нет файла — пропуск)');
   const b = readFileSync(f);
   const p = positionFromDxf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, 'x.dxf', { materialId: 'st3', thickness: 2 });
-  const src = bendSource(p)!;
+  const raw = makePreview(analyze(parseDxf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)));
+  assert.equal(raw.bends.length, 19);
+  const src = bendSource({ ...p, preview: raw, bendLengths: undefined, bendsFrom: 'dxf' })!;
   const t0 = performance.now();
   const m = buildFold({ ...src.preview!, scale: src.scale, thickness: 2, radius: 2, params: src.lines.map(() => up90) });
   const t1 = performance.now();

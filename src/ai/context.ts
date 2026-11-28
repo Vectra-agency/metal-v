@@ -17,7 +17,7 @@ import { clipText } from '../core/drawingText.ts';
 import { getMaterial, kgPerM2, MATERIALS } from '../core/materials.ts';
 import { computeOrder, fmtSheet, type OrderResult, type PriceBook, type Settings } from '../core/pricing.ts';
 import { mcUrl } from '../mcUrl.ts';
-import { orderSettings, type Order, type OrderPosition } from '../order.ts';
+import { dxfBlocked, orderSettings, type Order, type OrderPosition } from '../order.ts';
 import { bendSource } from '../bends.ts';
 import { desigKey, pdfCheck } from '../pdfImport.ts';
 import { pairFetchedAt } from '../prices.ts';
@@ -122,7 +122,7 @@ function bendInfo(p: OrderPosition): Pick<AiPosition, 'bendsFrom' | 'bendLines' 
 function positionOf(p: OrderPosition, res: OrderResult, imageIndex: number | undefined): AiPosition {
   const x = res.positions.get(p.id);
   const mat = getMaterial(p.materialId);
-  const dxf = (p.dxfCheck?.issues ?? []).filter((i) => i.level !== 'info').map((i) => `DXF${i.level === 'error' ? (p.dxfAccepted ? ' (ошибка, посчитано как есть)' : ' (ошибка — цена не считается)') : ''}: ${i.text}`);
+  const dxf = (p.dxfCheck?.issues ?? []).filter((i) => i.level !== 'info').map((i) => `DXF${i.level === 'error' ? (dxfBlocked(p) ? ' (ошибка — цена не считается)' : ' (ошибка, посчитано как есть)') : ''}: ${i.text}`);
   const warnings = [...new Set([...dxf, ...(p.warnings ?? []), ...(x?.warnings ?? [])])].slice(0, 30).map((w) => cap(w, 600));
   const out: AiPosition = {
     id: p.id,

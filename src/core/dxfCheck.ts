@@ -1,15 +1,17 @@
 // Проверка DXF перед расчётом — что мешает станку и расчёту, что цех попросит исправить и что просто к сведению.
 // Уровни: error — цена позиции не считается, пока файл не исправят или менеджер не нажмёт «Считать как есть»
 // (разомкнутый контур, самопересечение, 3D вместо развёртки, деталь только на листе, картинка, неверный масштаб);
+// чертёж листа с рамкой и штампом вместо развёртки — не считается совсем, без «Считать как есть»;
 // warn — цена считается, но файл стоит поправить (дубли, мусор, хвосты, надписи и заливки внутри детали);
 // info — только в карточке (оформление, сплайны, пересчёт единиц).
 // Толщина здесь не известна: самое маленькое отверстие и самую узкую перемычку сравнивает с толщиной attention.ts.
 
 import type { DxfDrawing, Vec } from './dxf.ts';
-import { distToPoly, inside, type Analysis } from './geometry.ts';
+import { distToPoly, inside, looksLikeSheetFrame, type Analysis, type Box } from './geometry.ts';
 
 export type DxfIssueLevel = 'error' | 'warn' | 'info';
 export type DxfIssueCode =
+  | 'sheet'
   | 'nocontour'
   | 'gap'
   | 'cross'
@@ -142,11 +144,58 @@ function closest(A: Vec[], B: Vec[], r: number): Spot | null {
   return best;
 }
 
+// ---------- чертёж листа вместо развёртки ----------
+
+const near = (a: number, b: number) => Math.abs(a - b) < 1.5;
+const sides = (b: Box): [number, number] => {
+  const w = b.maxX - b.minX;
+  const h = b.maxY - b.minY;
+  return w < h ? [w, h] : [h, w];
+};
+// основная надпись (штамп) по ЕСКД: форма 1 — 185×55, форма 2 — 185×40, форма 2а — 185×15
+const isStamp = (b: Box) => {
+  const [s, l] = sides(b);
+  return near(l, 185) && (near(s, 55) || near(s, 40) || near(s, 15));
+};
+const FORMAT_NAMES: [number, number, string][] = [
+  [210, 297, 'А4'], [297, 420, 'А3'], [420, 594, 'А2'], [594, 841, 'А1'], [841, 1189, 'А0'],
+  [185, 287, 'А4'], [287, 410, 'А3'], [410, 584, 'А2'], [584, 831, 'А1'], // по внутренней рамке
+];
+function formatName(b: Box): string {
+  const [s, l] = sides(b);
+  const name = FORMAT_NAMES.find(([fs, fl]) => near(s, fs) && near(l, fl))?.[2];
+  return `${name ? `${name} ` : ''}(${Math.round(s)}×${Math.round(l)} мм)`;
+}
+
+/** Деталь, которая на деле — рамка листа чертежа: габарит формата (А4, А3…), внутри штамп или много надписей.
+ *  Тогда «деталью» стала рамка, сама деталь — её «отверстиями», линии штампа — «гибами» (задача #2). */
+export function sheetFrame(dwg: DxfDrawing, an: Analysis): Box | null {
+  for (const pg of an.parts) {
+    if (!looksLikeSheetFrame(pg.outer.bbox)) continue;
+    if (pg.holes.some((h) => isStamp(h.bbox)) || dwg.texts.filter((t) => inside(t, pg.outer.pts)).length >= 10) return pg.outer.bbox;
+  }
+  return null;
+}
+
+/** Ошибки, при которых «Считать как есть» нет: такой файл не посчитать ни при каком допущении */
+const NO_ACCEPT: ReadonlySet<DxfIssueCode> = new Set(['sheet']);
+
 export function checkDxf(dwg: DxfDrawing, an: Analysis): DxfCheck {
   const issues: DxfIssue[] = [];
   const st = dwg.stats;
   const add = (code: DxfIssueCode, level: DxfIssueLevel, text: string, at?: Vec[]) =>
     issues.push({ code, level, text, ...(at?.length ? { at: at.slice(0, MAX_AT).map(pt) } : {}) });
+
+  // чертёж листа: остальные проверки — про рамку и штамп, а не про деталь, их не показываем
+  const sheet = sheetFrame(dwg, an);
+  if (sheet) {
+    add(
+      'sheet',
+      'error',
+      `В DXF чертёж на листе ${formatName(sheet)} с рамкой и штампом, а не развёртка — нужен DXF развёртки детали 1:1 без рамки. По чертежу деталью стала бы рамка листа, а гибами — линии штампа`,
+    );
+    return { issues };
+  }
 
   // ---------- файл: плоскость, лист, картинки ----------
   if (st && (st.tilted > 0 || (Number.isFinite(st.zMin) && st.zMax - st.zMin > 0.01))) {
@@ -302,3 +351,6 @@ export function checkDxf(dwg: DxfDrawing, an: Analysis): DxfCheck {
 
 /** Есть ошибка, из-за которой цену не считаем */
 export const hasDxfError = (c: DxfCheck | undefined): boolean => !!c?.issues.some((i) => i.level === 'error');
+
+/** Можно ли посчитать файл с ошибками «как есть» (нет ошибок, при которых это не имеет смысла) */
+export const canAcceptDxf = (c: DxfCheck | undefined): boolean => !c?.issues.some((i) => i.level === 'error' && NO_ACCEPT.has(i.code));

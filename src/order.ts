@@ -3,7 +3,7 @@
 import type { AiDocument, AiState } from './core/ai.ts';
 import { dxfText } from './core/drawingText.ts';
 import { parseDxf, type Vec } from './core/dxf.ts';
-import { checkDxf, hasDxfError, type DxfCheck } from './core/dxfCheck.ts';
+import { canAcceptDxf, checkDxf, hasDxfError, type DxfCheck } from './core/dxfCheck.ts';
 import { analyze, metricsOf, type Analysis } from './core/geometry.ts';
 import { parseFileName, MATERIAL_BY_ID } from './core/materials.ts';
 import { normalizeCutRows } from './core/cutPrice.ts';
@@ -47,7 +47,7 @@ export interface OrderPosition extends Position {
 }
 
 /** DXF с ошибкой, и менеджер не сказал «Считать как есть»: цену позиции не считаем */
-export const dxfBlocked = (p: OrderPosition): boolean => !p.dxfAccepted && hasDxfError(p.dxfCheck);
+export const dxfBlocked = (p: OrderPosition): boolean => hasDxfError(p.dxfCheck) && (!p.dxfAccepted || !canAcceptDxf(p.dxfCheck));
 
 /** Заказ сохранён в общей истории на сервере (src/core/history.ts) */
 export interface OrderHistoryRef {
@@ -204,15 +204,18 @@ export async function importDxf(file: File, defs: ImportDefaults): Promise<Order
 /** Позиция из содержимого DXF (без File — для Node-скриптов) */
 export function positionFromDxf(buf: ArrayBuffer, fileName: string, defs: ImportDefaults): OrderPosition {
   const dwg = parseDxf(buf);
-  const an = analyze(dwg);
-  const m = metricsOf(an.parts, an.bends);
+  const found = analyze(dwg);
   const pn = parseFileName(fileName);
-  const dxfCheck = checkDxf(dwg, an);
+  const dxfCheck = checkDxf(dwg, found);
+  // чертёж листа вместо развёртки: линии штампа и рамки — не гибы, предупреждения — про рамку, а не про деталь
+  const sheet = dxfCheck.issues.some((i) => i.code === 'sheet');
+  const an = sheet ? { ...found, bends: [], bendCands: [] } : found;
+  const m = metricsOf(an.parts, an.bends);
   // то, что стало проверкой DXF (дубли, обрывки, единицы, неизвестные объекты), в предупреждения не дублируем
   const COVERED = /задвоены|Незамкнутые линии|Не найдено ни одного замкнутого|В файле нет геометрии|пересчитан в мм|неподдерживаемые объекты/;
-  const warnings = [...dwg.warnings, ...an.warnings].filter((w) => !COVERED.test(w));
-  if (m.count > 1) warnings.push(`В файле ${m.count} отдельных контура — считаются как один комплект на 1 шт.`);
-  if (!dwg.insUnits && Math.max(m.width, m.height) < 20 && Math.max(m.width, m.height) >= 5 && m.count) warnings.push('Очень мелкий габарит — проверьте единицы чертежа (мм?)');
+  const warnings = sheet ? [] : [...dwg.warnings, ...an.warnings].filter((w) => !COVERED.test(w));
+  if (!sheet && m.count > 1) warnings.push(`В файле ${m.count} отдельных контура — считаются как один комплект на 1 шт.`);
+  if (!sheet && !dwg.insUnits && Math.max(m.width, m.height) < 20 && Math.max(m.width, m.height) >= 5 && m.count) warnings.push('Очень мелкий габарит — проверьте единицы чертежа (мм?)');
   return {
     id: newId(),
     name: pn.name,

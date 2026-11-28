@@ -3,6 +3,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { CatDot, type CatKey } from '@/components/common/CostBar.tsx';
 import { Money } from '@/components/common/Money.tsx';
+import { canAcceptDxf } from '@/core/dxfCheck.ts';
 import { getMaterial } from '@/core/materials.ts';
 import { CUT_GROUPS, fmtSheet, type GroupResult, type PosResult, type Settings } from '@/core/pricing.ts';
 import { kg, m as meters, n0, n1, n2, NBSP, pct, rub, rub0, thick } from '@/format.ts';
@@ -54,7 +55,9 @@ export function PriceSteps({ p, r, g, line, kop, settings, markupPct, unpriced }
       {p.disabled ? (
         <p className="text-sm text-muted-foreground">Позиция исключена из расчёта.</p>
       ) : unpriced && dxfBlocked(p) ? (
-        <p className="text-sm text-danger">Цена не посчитана: ошибка в файле DXF (см. «Проверка DXF» выше) — исправленный файл или «Считать как есть».</p>
+        <p className="text-sm text-danger">
+          Цена не посчитана: ошибка в файле DXF (см. «Проверка DXF» выше) — {canAcceptDxf(p.dxfCheck) ? 'исправленный файл или «Считать как есть»' : 'нужен DXF развёртки детали'}.
+        </p>
       ) : unpriced ? (
         <p className="text-sm text-danger">Цена не посчитана: нет размеров. Задайте габарит вручную — форма «Габарит вручную» выше.</p>
       ) : !r || !g ? (

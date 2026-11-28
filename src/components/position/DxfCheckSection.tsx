@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button.tsx';
 import { Info, OctagonAlert, TriangleAlert } from '@/components/common/icons.ts';
 import { PartPreview, type PreviewMark } from '@/components/common/PartPreview.tsx';
 import { StatusIcon } from '@/components/common/StatusIcon.tsx';
-import type { DxfIssue } from '@/core/dxfCheck.ts';
+import { canAcceptDxf, type DxfIssue } from '@/core/dxfCheck.ts';
 import { n1, NBSP } from '@/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
@@ -40,9 +40,11 @@ export function DxfCheckSection({ base, pos }: { base: OrderPosition; pos: Order
   if (holeThin && c.minHole) marks.push({ at: c.minHole.at, level: 'warn' });
   if (bridgeThin && c.minBridge) marks.push({ at: c.minBridge.at, level: 'warn' });
   const clean = !errors.length && !warns.length;
+  const canAccept = canAcceptDxf(c); // чертёж листа вместо развёртки «как есть» не считается
+  const accepted = !!base.dxfAccepted && canAccept;
   // итог справа от заголовка: значок + слово (не только цвет)
   const verdict = errors.length
-    ? base.dxfAccepted
+    ? accepted
       ? { kind: 'check' as const, text: 'посчитан как есть', tone: 'bg-warn-soft text-warn ring-warn/30' }
       : { kind: 'problem' as const, text: 'ошибка в файле', tone: 'bg-danger-soft text-danger ring-danger/25' }
     : warns.length
@@ -64,23 +66,27 @@ export function DxfCheckSection({ base, pos }: { base: OrderPosition; pos: Order
         <div
           className={cn(
             'space-y-2.5 rounded-xl px-3.5 py-3 text-sm ring-1 ring-inset',
-            base.dxfAccepted ? 'bg-warn-soft ring-warn/30' : 'bg-danger-soft ring-danger/25',
+            accepted ? 'bg-warn-soft ring-warn/30' : 'bg-danger-soft ring-danger/25',
           )}
         >
-          <p className="font-medium">{base.dxfAccepted ? 'Файл с ошибкой — посчитан как есть, проверьте цену' : 'Файл с ошибкой — цена позиции не считается'}</p>
+          <p className="font-medium">{accepted ? 'Файл с ошибкой — посчитан как есть, проверьте цену' : 'Файл с ошибкой — цена позиции не считается'}</p>
           <IssueList items={errors} tone="error" />
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-0.5">
-            {base.dxfAccepted ? (
-              <Button size="sm" variant="outline" onClick={() => acceptDxf(base.id, false)}>
-                Снова не считать
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => acceptDxf(base.id)}>
-                Считать как есть
-              </Button>
-            )}
-            <span className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Лучше попросить у клиента исправленный файл: цех его тоже не примет.</span>
-          </div>
+          {canAccept ? (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-0.5">
+              {accepted ? (
+                <Button size="sm" variant="outline" onClick={() => acceptDxf(base.id, false)}>
+                  Снова не считать
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => acceptDxf(base.id)}>
+                  Считать как есть
+                </Button>
+              )}
+              <span className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground">Лучше попросить у клиента исправленный файл: цех его тоже не примет.</span>
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">Посчитать такой файл нельзя — попросите у клиента DXF развёртки детали.</p>
+          )}
         </div>
       )}
 

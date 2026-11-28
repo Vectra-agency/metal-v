@@ -11,6 +11,7 @@ import { CUT_GROUPS, fmtSheet, type GroupResult, type OrderResult, type PriceBoo
 import { evidenceSources, findEvidence, type EvidenceSources } from './evidence.ts';
 import { dateDay, kg, m as meters, n0, n1, NBSP, plural, rub } from './format.ts';
 import type { Order, OrderPosition } from './order.ts';
+import { canAcceptDxf } from './core/dxfCheck.ts';
 import { desigKey, pdfCheck } from './pdfImport.ts';
 import { pairFetchedAt } from './prices.ts';
 import type { PriceIssue, SheetFocus, TableFilter } from './store/types.ts';
@@ -139,7 +140,9 @@ const matShort = (id: string) => MATERIAL_BY_ID.get(id)?.short ?? id;
 const matName = (id: string) => (MATERIAL_BY_ID.get(id)?.label ?? id).replace(/\s*\([^)]*\)/g, '').trim();
 const mm = (t: number) => `${n1(t)}${NBSP}мм`;
 const pcs = (n: number) => `${n0(n)}${NBSP}шт`;
-const bendsText = (n: number) => `${n0(n)}${NBSP}${plural(Math.round(n), 'гиб', 'гиба', 'гибов')}`;
+/** Текст замечания DXF как предложение: в карточке это пункт списка без точки, в тексте замечания — подряд */
+const sentence = (s: string) => (/[.!?…]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+const bendsText = (n: number) =>`${n0(n)}${NBSP}${plural(Math.round(n), 'гиб', 'гиба', 'гибов')}`;
 /** Знак и число: «+18», «−7» (U+2212) */
 const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${n0(Math.abs(v))}`;
 const clip = (s: string, max: number) => (s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s);
@@ -471,7 +474,8 @@ export function buildAttention(i: AttentionInput): Attention {
       const errors = dc.issues.filter((x) => x.level === 'error');
       const warns = dc.issues.filter((x) => x.level === 'warn');
       const open = { kind: 'open' as const, positionId: base.id, focus: 'dxf' as const, label: 'Показать на контуре' };
-      if (errors.length && !p.dxfAccepted) {
+      const canAccept = canAcceptDxf(dc); // чертёж листа вместо развёртки «как есть» не считается
+      if (errors.length && (!p.dxfAccepted || !canAccept)) {
         add({
           id: `dxferr:${base.id}`,
           severity: 'problem',
@@ -480,8 +484,8 @@ export function buildAttention(i: AttentionInput): Attention {
           positionId: base.id,
           order: index,
           title: `${name} — ошибка в DXF, цена не считается`,
-          text: `${errors.map((x) => x.text).join(' ')} Попросите у клиента исправленный файл или посчитайте как есть.`,
-          actions: [open, { kind: 'acceptDxf', positionId: base.id }],
+          text: `${errors.map((x) => sentence(x.text)).join(' ')} ${canAccept ? 'Попросите у клиента исправленный файл или посчитайте как есть.' : 'Попросите у клиента DXF развёртки.'}`,
+          actions: canAccept ? [open, { kind: 'acceptDxf', positionId: base.id }] : [open],
         });
       } else if (errors.length) {
         add({
@@ -492,7 +496,7 @@ export function buildAttention(i: AttentionInput): Attention {
           positionId: base.id,
           order: index,
           title: `${name} — DXF с ошибкой посчитан как есть`,
-          text: errors.map((x) => x.text).join(' '),
+          text: errors.map((x) => sentence(x.text)).join(' '),
           actions: [open, ACK],
           ack: true,
         });
