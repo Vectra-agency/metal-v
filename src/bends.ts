@@ -90,7 +90,9 @@ export function bendSource(p: OrderPosition, all?: OrderPosition[]): BendSource 
     if (r) {
       const meta = p.pdf!.meta;
       const where = `стр. ${meta.page + 1}, М ${meta.scale >= 1 ? `1:${meta.scale}` : `${1 / meta.scale}:1`}`;
-      return { kind: 'pdf', text: `${linesText(r.lines.length)} на чертеже PDF (${where})${p.bendsNote ? `, ${p.bendsNote}` : ''}`, ...r };
+      // контур из DXF, а гибы с чертежа: говорим прямо, что в DXF их нет и цифра — с PDF
+      const noDxf = p.source === 'dxf' && !p.preview?.bends.length ? ' — в DXF линий гиба нет' : '';
+      return { kind: 'pdf', text: `${linesText(r.lines.length)} на чертеже PDF (${where})${p.bendsNote ? `, ${p.bendsNote}` : ''}${noDxf}`, ...r };
     }
   }
   if (from === 'dxf') {

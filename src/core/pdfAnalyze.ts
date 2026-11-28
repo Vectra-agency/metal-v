@@ -571,6 +571,39 @@ export interface BendLines {
 
 const linesWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'линию' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'линии' : 'линий');
 
+type DashPattern = 'two' | 'one' | 'dash' | 'other';
+const PATTERN_NAME: Record<DashPattern, string> = {
+  two: 'штрихпунктир с двумя точками',
+  one: 'штрихпунктир с одной точкой',
+  dash: 'штриховая',
+  other: 'штрихпунктир',
+};
+
+/** Рисунок штриховой линии: сколько точек чаще всего между соседними штрихами (isDot — куски линии по порядку).
+ *  Не доля точек на всю линию: сплошная выносная или размерная линия, наложенная на линию гиба, склеивает
+ *  кусок рисунка в длинный штрих и портит один-два промежутка, а доля точек от этого падает ниже порога.
+ *  Ничья — в пользу двух точек: две точки подряд бывают только у такого штрихпунктира, наложение их не создаёт.
+ *  null — штрихов меньше двух. */
+export function dashPattern(isDot: boolean[]): DashPattern | null {
+  const gaps = [0, 0, 0, 0]; // промежутков между штрихами с 0, 1, 2, 3 и более точками
+  let seen = false;
+  let dots = 0;
+  for (const d of isDot) {
+    if (d) {
+      dots++;
+      continue;
+    }
+    if (seen) gaps[Math.min(dots, 3)]++;
+    seen = true;
+    dots = 0;
+  }
+  const [g0, g1, g2, g3] = gaps;
+  if (!g0 && !g1 && !g2 && !g3) return null;
+  if (g2 > 0 && g2 >= Math.max(g0, g1, g3)) return 'two';
+  if (g1 > 0 && g1 >= Math.max(g0, g3)) return 'one';
+  return g0 >= g3 ? 'dash' : 'other';
+}
+
 export function findBendLines(page: PdfPageData, cand: Candidate): BendLines {
   const outer = cand.part.outer.pts;
   const holes = cand.part.holes.map((h) => h.pts);
@@ -649,17 +682,15 @@ export function findBendLines(page: PdfPageData, cand: Candidate): BendLines {
       const inPs = r.ps.filter((p) => p.t0 >= c0 - 0.01 && p.t1 <= c1 + 0.01).map((p) => p.t1 - p.t0);
       if (inPs.length < 3) continue;
       const maxLen = Math.max(...inPs);
-      const dots = inPs.filter((l) => l < Math.min(2.5, 0.4 * maxLen)).length;
-      const dashes = inPs.length - dots;
-      if (dashes < 2) continue;
-      const ratio = dots / dashes;
+      const pattern = dashPattern(inPs.map((l) => l < Math.min(2.5, 0.4 * maxLen)));
+      if (!pattern) continue;
       const line = [at(c0), at(c1)];
-      const kind = ratio > 1.5 && ratio < 2.6 ? 'штрихпунктир с двумя точками' : ratio > 0.5 ? 'штрихпунктир с одной точкой' : 'штриховая';
+      const kind = PATTERN_NAME[pattern];
       if (span < minSpan) {
         rejected.push({ line, why: `${kind}, но внутри детали короче ${Math.round((minSpan / Math.min(b.maxX - b.minX, b.maxY - b.minY)) * 100)} % её меньшей стороны — не гиб` });
         continue;
       }
-      if (ratio > 1.5 && ratio < 2.6) strict.push({ line, why: 'штрихпунктир с двумя точками — линия сгиба по ЕСКД' });
+      if (pattern === 'two') strict.push({ line, why: 'штрихпунктир с двумя точками — линия сгиба по ЕСКД' });
       else if (span >= 0.85 * (cr[1] - cr[0])) loose.push({ line, why: `${kind} поперёк всей детали — линий сгиба по ЕСКД (с двумя точками) на виде нет, берём такие` });
       else rejected.push({ line, why: `${kind} не через всю деталь — на линию сгиба не похожа` });
     }

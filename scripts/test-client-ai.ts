@@ -9,7 +9,8 @@ import { AI_LIMITS, type AiAnalysis, type AiState, type AiSuggestion } from '../
 import { CUT_MARK, cleanMtext, cleanPdfStr, clipText, documentLines, dxfText, dxfTextLines, isNoise, mergeDrawingTexts, pdfTextLines } from '../src/core/drawingText.ts';
 import { parseDxf } from '../src/core/dxf.ts';
 import { readPdf, type PdfJsLike, type PdfPageData } from '../src/core/pdf.ts';
-import { groupDrawings } from '../src/core/pdfAnalyze.ts';
+import { dashPattern, groupDrawings } from '../src/core/pdfAnalyze.ts';
+import { bendSource } from '../src/bends.ts';
 import { computeOrder, DEFAULT_SETTINGS, type PriceBook, type Settings } from '../src/core/pricing.ts';
 import {
   aiDisabled,
@@ -906,7 +907,8 @@ await test('parseFiles (Node): дубликаты, архивы, прочие ф
   const progress: number[] = [];
   const r = await parseFiles(files, [], { materialId: 'st3', thickness: 2 }, (p) => progress.push(p.done), { importPdf });
   assert.equal(r.positions.length, 1, 'DXF и PDF одной детали — одна позиция');
-  assert.equal(r.positions[0].detectedBends, 7);
+  // 8 линий гиба на развёртке; линию 43,1 на нижней стенке перекрывает выносная линия размера (задача #1)
+  assert.equal(r.positions[0].detectedBends, 8);
   assert.match(r.positions[0].drawingText!, /Технические требования/);
   assert.deepEqual(r.addedIds, [r.positions[0].id]);
   assert.deepEqual(r.documents, [{ fileName: 'заявка.txt', text: 'Прошу счет: БВС-305Х300.000 — 3 шт' }]);
@@ -922,6 +924,40 @@ await test('parseFiles (Node): дубликаты, архивы, прочие ф
   assert.equal(again.stats.duplicates, 3);
   assert.equal(again.stats.restored, 0);
   assert.equal(again.positions, r.positions);
+});
+
+await test('рисунок штриховой линии: самое частое число точек между штрихами, наложенная сплошная не сбивает', () => {
+  const p = (s: string) => dashPattern([...s].map((c) => c === '.'));
+  assert.equal(p('D..D..D..D'), 'two');
+  assert.equal(p('D..D..D'), 'two', 'короткая линия гиба: 4 точки на 3 штриха');
+  // выносная линия склеила точку со штрихом (D..D..D.D) и три куска в один (DDD..D..D)
+  assert.equal(p('D..D..D..D..D.D'), 'two');
+  assert.equal(p('DDD..D..D..D..D'), 'two');
+  assert.equal(p('D.D.D.D'), 'one');
+  assert.equal(p('DDDD'), 'dash');
+  assert.equal(p('D...D...D'), 'other');
+  assert.equal(p('..D..'), null, 'один штрих — рисунка нет');
+});
+
+await test('задача #1: DXF без линий гиба + PDF — гибы со всех линий развёртки, в карточке «в DXF линий гиба нет»', async () => {
+  const dir = join(PROJECTS, '5');
+  const file = (n: string) => new File([readFileSync(join(dir, n))], n, { lastModified: 1 });
+  const importPdf = async (f: File, defs: { materialId: string; thickness: number }) =>
+    positionsFromPages(await readPdf(pdfjs as unknown as PdfJsLike, await f.arrayBuffer()), f.name, pdfFileKey(f), defs);
+  const files = [file('Развертка без отверстий Блок ПОС _ БПОс-255Х300.000.dxf'), file('БПОс-255Х300.000 - Блок ПОС(расчет).pdf')];
+  const r = await parseFiles(files, [], { materialId: 'st3', thickness: 2 }, undefined, { importPdf });
+  assert.equal(r.positions.length, 1, 'DXF и PDF одной детали — одна позиция');
+  const p = r.positions[0];
+  assert.equal(p.source, 'dxf');
+  assert.equal(p.preview?.bends.length, 0, 'в DXF только контур');
+  // по 8 линий гиба; две на нижней стенке перекрыты выносными линиями размеров 43,1 и 105,74
+  assert.equal(p.detectedBends, 8);
+  assert.equal(p.bends, 8);
+  assert.equal(p.bendsFrom, 'pdf');
+  const src = bendSource(p)!;
+  assert.equal(src.kind, 'pdf');
+  assert.equal(src.lines.length, 8);
+  assert.match(src.text, /^8 линий гиба на чертеже PDF \(стр\. 1, М 1:4\) — в DXF линий гиба нет$/);
 });
 
 await test('parseFiles (Node): одинаковые имена разных файлов в одной загрузке читаются все, повтор папки пропускается', async () => {
