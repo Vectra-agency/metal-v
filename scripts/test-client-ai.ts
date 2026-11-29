@@ -33,7 +33,7 @@ import { AiError, aiStatus, analyzeOrder } from '../src/ai/api.ts';
 import { aiTitle, buildAttention, splitSentence, textHints } from '../src/attention.ts';
 import { extractQuotes, findEvidence, normalize } from '../src/evidence.ts';
 import { buildAiContext, contextHash, cyrb53, shareBudget, stableStringify } from '../src/ai/context.ts';
-import { emptyOrder, manualPosition, normalizeOrder, orderSettings, type Order, type OrderPosition } from '../src/order.ts';
+import { emptyOrder, manualPosition, normalizeOrder, orderSettings, positionFromDxf, type Order, type OrderPosition } from '../src/order.ts';
 import { APP_UPDATED, pdfErrorText, pdfFileKey, positionsFromPages } from '../src/pdfImport.ts';
 import { decodeText, parseFiles, runQuote, updateStage, initialStages } from '../src/pipeline.ts';
 import { ensurePrices, pairAge, resetPriceAttempts, stalePairs } from '../src/prices.ts';
@@ -958,6 +958,70 @@ await test('задача #1: DXF без линий гиба + PDF — гибы �
   assert.equal(src.kind, 'pdf');
   assert.equal(src.lines.length, 8);
   assert.match(src.text, /^8 линий гиба на чертеже PDF \(стр\. 1, М 1:4\) — в DXF линий гиба нет$/);
+});
+
+/** DXF + PDF одной детали из projects/<dir> → позиция (как при загрузке в браузере) */
+async function dxfWithPdf(dir: string, names: string[]): Promise<OrderPosition[]> {
+  const file = (n: string) => new File([readFileSync(join(PROJECTS, dir, n))], n, { lastModified: 1 });
+  const importPdf = async (f: File, defs: { materialId: string; thickness: number }) =>
+    positionsFromPages(await readPdf(pdfjs as unknown as PdfJsLike, await f.arrayBuffer()), f.name, pdfFileKey(f), defs);
+  const r = await parseFiles(names.map(file), [], { materialId: 'st3', thickness: 2 }, undefined, { importPdf });
+  return r.positions;
+}
+
+await test('задача #1: БВк-240х340 — гиб нарисован двумя штриховыми вплотную (границы зоны сгиба): 8 гибов, а не 14', async () => {
+  const ps = await dxfWithPdf('8', ['БВк-240х340.00.000 - Блок ввода кабеля (контур).dxf', 'БВк-240х340.00.000 - Блок ввода кабеля(расчет).pdf']);
+  assert.equal(ps.length, 1);
+  const p = ps[0];
+  assert.equal(p.preview?.bends.length, 0, 'в DXF только контур');
+  assert.deepEqual([p.detectedBends, p.bends, p.bendsFrom], [8, 8, 'pdf']);
+  const src = bendSource(p)!;
+  assert.equal(src.lines.length, 8);
+  assert.equal(src.rejected.filter((l) => /тот же гиб, нарисованный двумя линиями/.test(l.why)).length, 6, 'вторые линии пар — не гибы, с причиной');
+});
+
+await test('задача #1: «Гибы проверены» — гибы с PDF, исполнения или от ИИ подтверждает человек; линии DXF и ручные — нет', async () => {
+  const att = (o: Order) => {
+    const positions = effectivePositions(o.positions, o.ai);
+    const res = computeOrder(positions, book, orderSettings(o, settings));
+    return buildAttention({ order: o, positions, res, baseRes: res, book, settings, live: false, priceIssue: null, aiContext: null, outdated: false });
+  };
+  const [pdfBends] = await dxfWithPdf('5', ['Развертка без отверстий Блок ПОС _ БПОс-255Х300.000.dxf', 'БПОс-255Х300.000 - Блок ПОС(расчет).pdf']);
+  const p = { ...pdfBends, name: 'БПОс', qty: 2 };
+  const id = `bendchk:${p.id}:8:pdf`;
+  const a1 = att(orderOf([p]));
+  const it = a1.open.find((x) => x.kind === 'bendsUnchecked')!;
+  assert.deepEqual([it.id, it.severity, it.section, it.ackLabel], [id, 'problem', 'bends', 'Гибы проверены']);
+  assert.equal(it.title, 'БПОс — гибы не проверены: 8\u00a0гибов с чертежа PDF');
+  assert.match(it.text ?? '', /^В DXF линий гиба нет\. Сверьте гибы с чертежом .* без этого КП не выпустить\.$/);
+  assert.deepEqual(it.actions.map((x) => x.kind), ['open', 'ack']);
+  // нажато «Гибы проверены» — закрыто; изменилось число (другой id) — снова открыто
+  const a2 = att(orderOf([p], { checks: { [id]: '2026-11-29T00:00:00Z' } }));
+  assert.equal(a2.items.find((x) => x.id === id)?.closedBy, 'check');
+  assert.ok(!a2.open.some((x) => x.kind === 'bendsUnchecked'));
+  // число введено вручную — человек его и проверил
+  assert.ok(!att(orderOf([{ ...p, bends: 7 }])).items.some((x) => x.kind === 'bendsUnchecked'));
+  // гибов в позиции нет (или их считает DXF / ввели вручную у ручной позиции) — подтверждать нечего
+  assert.ok(!att(orderOf([plate('D', { id: 'd', bends: 4, detectedBends: 4 })])).items.some((x) => x.kind === 'bendsUnchecked'));
+  // гибы от ИИ (в файлах гибов нет — применены сами) — тоже на проверку
+  const e = plate('E', { id: 'e', bends: 0, detectedBends: 0 });
+  const ai = aiStateFrom(analysisFor([{ id: 'e', status: 'check', comment: '', operations: [], suggestions: [sug('e#1', 'bends', { value: 2 })] }]), [e], 'h');
+  const byAi = att(orderOf([e], { ai })).open.find((x) => x.kind === 'bendsUnchecked')!;
+  assert.deepEqual([byAi.id, byAi.title], ['bendchk:e:2:ai', 'E — гибы не проверены: 2\u00a0гиба по расчёту ИИ']);
+});
+
+await test('задача #1: DXF без линий гиба и без PDF — цена считается, замечание «гибов не найдено» с «Деталь плоская»', () => {
+  const f = '4/НГЭН.745421.0001 st3 s2mm 5sht.dxf';
+  const p = { ...positionFromDxf(ab(readFileSync(join(PROJECTS, f))), 'НГЭН.745421.0001.dxf', { materialId: 'st3', thickness: 2 }), qty: 5 };
+  assert.deepEqual([p.source, p.detectedBends, p.bends, !!p.pdf], ['dxf', 0, 0, false]);
+  const o = orderOf([p]);
+  const res = computeOrder([p], book, orderSettings(o, settings));
+  assert.ok((res.positions.get(p.id)?.piece.total ?? 0) > 0, 'цена посчитана');
+  const a = buildAttention({ order: o, positions: [p], res, baseRes: res, book, settings, live: false, priceIssue: null, aiContext: null, outdated: false });
+  const it = a.open.find((x) => x.kind === 'bendsNone')!;
+  assert.deepEqual([it.severity, it.section, it.ackLabel], ['check', 'guessed', 'Деталь плоская']);
+  assert.match(it.title, /гибов не найдено: в DXF линий гиба нет, чертежа PDF нет$/);
+  assert.ok(!a.open.some((x) => x.kind === 'bendsUnchecked'));
 });
 
 await test('parseFiles (Node): одинаковые имена разных файлов в одной загрузке читаются все, повтор папки пропускается', async () => {

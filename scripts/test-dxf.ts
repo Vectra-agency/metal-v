@@ -116,7 +116,7 @@ await test('гибы: ось поперёк двух гибов — не гиб;
 });
 
 await test('реальные DXF из projects/ (КОМПАС, AutoCAD): ни одной ошибки, гибов в них нет', () => {
-  const dirs = ['../../projects/2', '../../projects/3', '../../projects/4'].map((d) => new URL(d, import.meta.url).pathname);
+  const dirs = ['../../projects/2', '../../projects/3', '../../projects/4', '../../projects/5', '../../projects/8'].map((d) => new URL(d, import.meta.url).pathname);
   const files = dirs.filter(existsSync).flatMap((d) => readdirSync(d).filter((f) => /\.dxf$/i.test(f)).map((f) => join(d, f)));
   assert.ok(files.length >= 8, `DXF: ${files.length}`);
   for (const f of files) {

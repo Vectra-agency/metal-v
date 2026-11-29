@@ -104,3 +104,33 @@ export function bendSource(p: OrderPosition, all?: OrderPosition[]): BendSource 
   if (r?.rejected.length) return { kind: 'none', text: 'Линий гиба не найдено', ...r, lines: [] };
   return null;
 }
+
+/** Гибы, которые человек подтверждает кнопкой «Гибы проверены» — без этого КП не выпустить (задача #1) */
+export interface BendCheck {
+  id: string; // id замечания с числом гибов: число изменилось — подтверждать заново
+  count: number;
+  from: 'pdf' | 'twin' | 'ai';
+  text: string; // «с чертежа PDF», «с исполнения …», «по расчёту ИИ»
+}
+
+/**
+ * Нужно ли подтвердить гибы позиции: в расчёте есть гибы, а число взято не из линий гиба в DXF и не введено
+ * вручную — распознано на чертеже PDF, взято с другого исполнения или предложено ИИ. base — позиция без изменений
+ * ИИ, eff — с ними; byAi — число гибов изменил ИИ.
+ */
+export function bendCheck(base: OrderPosition, eff: OrderPosition, all: OrderPosition[], byAi: boolean): BendCheck | null {
+  if (eff.disabled || eff.qty <= 0 || eff.bends <= 0) return null;
+  let from: BendCheck['from'];
+  let text: string;
+  if (byAi) {
+    from = 'ai';
+    text = 'по расчёту ИИ';
+  } else {
+    const src = bendSource(base, all);
+    if (!src || (src.kind !== 'pdf' && src.kind !== 'twin')) return null; // линии DXF (или гибы введены, а линий нет)
+    if (base.bends !== src.lines.length) return null; // введено вручную
+    from = src.kind;
+    text = src.kind === 'pdf' ? 'с чертежа PDF' : `с исполнения ${src.twin ?? 'того же чертежа'}`;
+  }
+  return { id: `bendchk:${base.id}:${eff.bends}:${from}`, count: eff.bends, from, text };
+}

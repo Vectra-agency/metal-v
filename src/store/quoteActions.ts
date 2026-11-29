@@ -1,7 +1,7 @@
 // Отправка клиенту: копирование, CSV, печать (ui-spec §4.5, §7).
 // Пока открыты замечания уровня «ошибка», копирование, CSV и печать для клиента сначала спрашивают (CopyGuardDialog);
-// { force: true } — «Всё равно скопировать / напечатать». Отправлено во время анализа ИИ — его итог ждёт решения
-// (holdAiResult), а не меняет сумму, которую клиент уже видел.
+// { force: true } — «Всё равно скопировать / напечатать»; пока гибы не проверены, КП не выпустить и так.
+// Отправлено во время анализа ИИ — его итог ждёт решения (holdAiResult), а не меняет сумму, которую клиент уже видел.
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { downloadText, exportCsv } from '../exportCsv.ts';
@@ -20,10 +20,12 @@ export function clientQuestions(s: AppState = getState()): string[] {
   return (s.order.ai?.analysis.questions ?? []).map((q) => q.trim()).filter(Boolean);
 }
 
-/** Открытые замечания уровня «ошибка» → диалог вместо действия; true — действие остановлено */
+/** Открытые замечания уровня «ошибка» → диалог вместо действия; true — действие остановлено.
+ *  Непроверенные гибы (задача #1) — КП не выпускается и с { force: true }: диалог без «Всё равно …» */
 function guarded(action: GuardAction, force?: boolean): boolean {
-  if (force) return false;
-  if (!getDerived().attention.open.some((i) => i.severity === 'problem')) return false;
+  const open = getDerived().attention.open;
+  if (force && !open.some((i) => i.kind === 'bendsUnchecked')) return false;
+  if (!open.some((i) => i.severity === 'problem')) return false;
   openDialog({ kind: 'guard', action });
   return true;
 }

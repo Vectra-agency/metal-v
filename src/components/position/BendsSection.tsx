@@ -2,18 +2,22 @@
 // ИИ), эскиз с каждым гибом своим цветом и номером, почему каждая линия — гиб, какие линии гибом не засчитаны и почему,
 // и разбор гибов ИИ (сколько гибов он видит и на чём это основано) — даже если с расчётом совпадает.
 // Вид «3D» — та же развёртка, согнутая по линиям гиба (FoldPanel, грузится отдельно вместе с three.js).
+// Гибы не из линий DXF (чертёж PDF, исполнение, ИИ) человек сверяет и подтверждает «Гибы проверены» — без этого
+// КП не выпустить (задача #1).
 import { lazy, Suspense, useMemo, useState, type ReactElement } from 'react';
 import type { AiChange } from '@/ai/apply.ts';
-import { bendSource } from '@/bends.ts';
+import { bendCheck, bendSource } from '@/bends.ts';
 import { AiText } from '@/components/ai/AiText.tsx';
 import { CatDot } from '@/components/common/CostBar.tsx';
 import { Check, Sparkles, TriangleAlert, X } from '@/components/common/icons.ts';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary.tsx';
 import { bendColor, PartPreview } from '@/components/common/PartPreview.tsx';
+import { Button } from '@/components/ui/button.tsx';
 import { Skeleton } from '@/components/ui/skeleton.tsx';
-import { n0, NBSP, plural } from '@/format.ts';
+import { dateDay, n0, NBSP, plural } from '@/format.ts';
 import { cn } from '@/lib/utils.ts';
 import type { OrderPosition } from '@/order.ts';
+import { acknowledge } from '@/store/aiActions.ts';
 import { useStore } from '@/store/store.ts';
 import { Segmented } from './Segmented.tsx';
 import { CHIP, Section } from './Section.tsx';
@@ -39,6 +43,7 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
   const all = useStore((s) => s.order.positions);
   const review = useStore((s) => s.order.ai?.analysis.bends?.find((b) => b.id === base.id));
   const src = useMemo(() => bendSource(base, all), [base, all]);
+  const checks = useStore((s) => s.order.checks);
   const [view, setViewState] = useState<BendView>(lastView);
   const setView = (v: BendView) => {
     lastView = v;
@@ -58,6 +63,8 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
         : 'вручную — в файлах линий гиба нет'
       : (src?.text ?? 'линий гиба не найдено');
   const sameWhy = !!src && src.lines.length > 1 && src.lines.every((l) => l.why === src.lines[0].why);
+  const check = bendCheck(base, pos, all, byAi);
+  const checkedAt = check ? checks?.[check.id] : undefined;
 
   return (
     <Section
@@ -71,6 +78,24 @@ export function BendsSection({ base, pos, changes }: { base: OrderPosition; pos:
       }
     >
       <p className="-mt-1 text-[13px] text-muted-foreground">Откуда: {origin}</p>
+      {check &&
+        (checkedAt ? (
+          <p className="flex items-center gap-1.5 text-[13px] text-ok">
+            <Check aria-hidden className="size-3.5 shrink-0" />
+            Гибы проверены {dateDay(checkedAt)}
+          </p>
+        ) : (
+          <div className="space-y-2.5 rounded-xl bg-warn-soft px-3.5 py-3 text-sm ring-1 ring-warn/30 ring-inset">
+            <p className="font-medium">Гибы не проверены — без этого КП не выпустить</p>
+            <p className="text-[13px] text-foreground/80">
+              {bendsWord(check.count)} {check.text}. Сверьте линии на развёртке и 3D с чертежом; если число неверное — исправьте его выше, в «Гибы».
+            </p>
+            <Button size="sm" variant="outline" onClick={() => acknowledge(check.id)}>
+              <Check aria-hidden />
+              Гибы проверены
+            </Button>
+          </div>
+        ))}
       {src?.kind === 'twin' && manual === false && src.lines.length > 0 && (
         <p className="text-xs text-muted-foreground">Ниже — вид исполнения {src.twin}: линии гиба взяты с него.</p>
       )}

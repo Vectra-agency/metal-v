@@ -604,6 +604,36 @@ export function dashPattern(isDot: boolean[]): DashPattern | null {
   return g0 >= g3 ? 'dash' : 'other';
 }
 
+/** Две параллельные линии гиба ближе этого (мм листа) — одна линия на глаз: КОМПАС рисует гиб двумя линиями
+ *  по границам зоны сгиба (≈0,3 мм на листе при М 1:10, задача #1 — БВк-240х340: 14 линий на 8 гибов) */
+const SAME_BEND_MM = 0.6;
+
+/** Склеить гибы, нарисованные двумя линиями вплотную: остаётся первая, вторая — в отвергнутые с причиной */
+function pairsMerged<T extends { line: Vec[]; why: string }>(list: T[], rejected: { line: Vec[]; why: string }[]): T[] {
+  const out: T[] = [];
+  for (const f of list) {
+    const [a, b] = f.line;
+    const lf = Math.hypot(b.x - a.x, b.y - a.y);
+    const twin = out.find((o) => {
+      const [c, d] = o.line;
+      const lo = Math.hypot(d.x - c.x, d.y - c.y);
+      if (lo < 1e-9 || lf < 1e-9) return false;
+      const ux = (d.x - c.x) / lo;
+      const uy = (d.y - c.y) / lo;
+      if (Math.abs(ux * (b.y - a.y) - uy * (b.x - a.x)) / lf > 0.02) return false; // не параллельны (> ~1°)
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (Math.abs((m.x - c.x) * -uy + (m.y - c.y) * ux) > SAME_BEND_MM) return false;
+      const t0 = (a.x - c.x) * ux + (a.y - c.y) * uy;
+      const t1 = (b.x - c.x) * ux + (b.y - c.y) * uy;
+      const overlap = Math.min(lo, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1));
+      return overlap >= 0.5 * Math.min(lo, lf);
+    });
+    if (twin) rejected.push({ line: f.line, why: 'вплотную к соседней линии гиба — тот же гиб, нарисованный двумя линиями (границы зоны сгиба)' });
+    else out.push(f);
+  }
+  return out;
+}
+
 export function findBendLines(page: PdfPageData, cand: Candidate): BendLines {
   const outer = cand.part.outer.pts;
   const holes = cand.part.holes.map((h) => h.pts);
@@ -695,7 +725,7 @@ export function findBendLines(page: PdfPageData, cand: Candidate): BendLines {
       else rejected.push({ line, why: `${kind} не через всю деталь — на линию сгиба не похожа` });
     }
   }
-  const chosen = strict.length ? strict : loose;
+  const chosen = pairsMerged(strict.length ? strict : loose, rejected);
   if (strict.length) for (const l of loose) rejected.push({ line: l.line, why: 'штриховая — на виде есть линии сгиба по ЕСКД (с двумя точками), эта другого типа: ось или невидимый контур' });
   // гибы на развёртке друг друга в металле не пересекают (в вырезе или отверстии — можно): линия, которая пересекает
   // другие, — ось симметрии или вспомогательная

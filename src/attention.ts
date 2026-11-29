@@ -11,16 +11,18 @@ import { CUT_GROUPS, fmtSheet, type GroupResult, type OrderResult, type PriceBoo
 import { evidenceSources, findEvidence, type EvidenceSources } from './evidence.ts';
 import { dateDay, kg, m as meters, n0, n1, NBSP, plural, rub } from './format.ts';
 import type { Order, OrderPosition } from './order.ts';
-import { canAcceptDxf } from './core/dxfCheck.ts';
+import { bendCheck } from './bends.ts';
+import { canAcceptDxf, hasDxfError } from './core/dxfCheck.ts';
 import { desigKey, pdfCheck } from './pdfImport.ts';
 import { pairFetchedAt } from './prices.ts';
 import type { PriceIssue, SheetFocus, TableFilter } from './store/types.ts';
 
 export type Severity = 'problem' | 'check' | 'info';
-export type SectionId = 'errors' | 'offers' | 'guessed' | 'check' | 'prices' | 'nesting' | 'request' | 'auto';
+export type SectionId = 'errors' | 'bends' | 'offers' | 'guessed' | 'check' | 'prices' | 'nesting' | 'request' | 'auto';
 
 export const SECTION_TITLE: Record<SectionId, string> = {
   errors: 'Ошибки расчёта',
+  bends: 'Гибы на проверку',
   offers: 'Предложения ИИ',
   guessed: 'Не найдено в файлах',
   check: 'Проверить',
@@ -53,7 +55,9 @@ export type AttentionKind =
   | 'aiAuto'
   | 'dxfError'
   | 'dxfWarn'
-  | 'dxfTech';
+  | 'dxfTech'
+  | 'bendsUnchecked'
+  | 'bendsNone';
 
 export type AttentionAction =
   | { kind: 'open'; positionId: string; focus?: SheetFocus; label?: string } // «Открыть»
@@ -392,6 +396,7 @@ interface Draft extends AttentionItem {
 export function focusOf(item: AttentionItem): SheetFocus | undefined {
   for (const a of item.actions) if (a.kind === 'open' && a.focus) return a.focus;
   if (item.kind === 'nogeom') return 'dims';
+  if (item.kind === 'bendsUnchecked' || item.kind === 'bendsNone') return 'bendlines';
   if (item.kind === 'dxfError' || item.kind === 'dxfWarn' || item.kind === 'dxfTech') return 'dxf';
   if (item.kind === 'aiProblem' || item.kind === 'aiCheck' || item.kind === 'aiOffer' || item.kind === 'aiAuto') return 'ai';
   return undefined;
@@ -530,6 +535,45 @@ export function buildAttention(i: AttentionInput): Attention {
           order: index,
           title: `${name} — ${tech.join('; ')}`,
           actions: [open, ACK],
+          ack: true,
+        });
+      }
+    }
+
+    // гибы (задача #1): число не из линий DXF — человек сверяет с чертежом и подтверждает «Гибы проверены», без этого
+    // КП не выпустить (store/quoteActions.ts); в DXF линий гиба нет и чертежа нет — считаем без гибов, но предупреждаем
+    const blocked = nogeom || (hasDxfError(p.dxfCheck) && (!p.dxfAccepted || !canAcceptDxf(p.dxfCheck)));
+    if (!blocked && p.qty > 0) {
+      const bc = bendCheck(base, p, order.positions, changes.some((c) => c.field === 'bends'));
+      const aiBends = ai?.analysis.bends?.find((b) => b.id === base.id)?.count;
+      if (bc) {
+        const aiSays = aiBends == null || bc.from === 'ai' ? '' : aiBends === bc.count ? ' ИИ по чертежу насчитал столько же.' : ` ИИ по чертежу насчитал ${bendsText(aiBends)}.`;
+        add({
+          id: bc.id,
+          severity: 'problem',
+          section: 'bends',
+          kind: 'bendsUnchecked',
+          positionId: base.id,
+          order: index,
+          title: `${name} — гибы не проверены: ${bendsText(bc.count)} ${bc.text}`,
+          text: `${p.source === 'dxf' && !p.preview?.bends.length ? 'В DXF линий гиба нет. ' : ''}Сверьте гибы с чертежом (развёртка с номерами и 3D в карточке позиции) и подтвердите — без этого КП не выпустить.${aiSays}`,
+          actions: [{ kind: 'open', positionId: base.id, focus: 'bendlines', label: 'Открыть гибы' }, ACK],
+          ackLabel: 'Гибы проверены',
+          ack: true,
+        });
+      } else if (p.source === 'dxf' && !p.pdf && p.detectedBends === 0 && p.bends === 0) {
+        const offer = review?.suggestions.find((s) => s.kind === 'bends' && pending(s) && (s.value ?? 0) > 0);
+        add({
+          id: `nobends:${base.id}`,
+          severity: 'check',
+          section: 'guessed',
+          kind: 'bendsNone',
+          positionId: base.id,
+          order: index,
+          title: `${name} — гибов не найдено: в DXF линий гиба нет, чертежа PDF нет`,
+          text: 'Считаем без гибов. Если деталь гнутая — приложите PDF-чертёж или укажите число гибов.',
+          actions: [...(offer ? [{ kind: 'accept' as const, suggestionIds: [offer.id], label: acceptLabel(offer) }] : []), { kind: 'open', positionId: base.id, focus: 'bends' }, ACK],
+          ackLabel: 'Деталь плоская',
           ack: true,
         });
       }
