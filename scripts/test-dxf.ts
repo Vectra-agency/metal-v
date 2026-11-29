@@ -181,6 +181,35 @@ await test('задача #2: DXF-чертёж листа А4 с рамкой и 
   }
 });
 
+await test('задача #2: рамка А4 со штампом отдельно, виды детали рядом (КОМПАС) — тоже чертёж, а не развёртка', () => {
+  const dir = new URL('../../projects/7', import.meta.url).pathname;
+  const files = readdirSync(dir).filter((f) => /\.dxf$/i.test(f));
+  assert.equal(files.length, 7, 'семь файлов из задачи #2 (второй набор)');
+  for (const f of files) {
+    const b = readFileSync(join(dir, f));
+    const p = { ...positionFromDxf(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, f, defs), qty: 2 };
+    assert.deepEqual(codes(p.dxfCheck!), ['sheet'], `${f}: ${p.dxfCheck?.issues.map((i) => i.text).join('; ')}`);
+    assert.match(p.dxfCheck!.issues[0].text, /^В DXF чертёж на листе А4 \(210×297 мм\) с рамкой и штампом, а не развёртка .* Контуры рядом с рамкой — виды детали с чертежа/);
+    assert.equal(p.bends, 0, `${f}: линии на видах — не гибы`);
+    assert.deepEqual(p.warnings, []);
+    const accepted = { ...p, dxfAccepted: true };
+    assert.ok(dxfBlocked(accepted) && isUnpriced(accepted), `${f}: считается, хотя не должен`);
+    const it = attIn({ ...emptyOrder(), positions: [accepted] }).open.find((i) => i.kind === 'dxfError')!;
+    assert.ok(!it.actions.some((a) => a.kind === 'acceptDxf'), 'кнопки «Считать как есть» нет');
+  }
+  // синтетика: рамка А4 с надписями штампа отдельно, деталь рядом — чертёж; рядом табличка с парой надписей — нет
+  const T = (x: number, y: number, s: string) => g(['0', 'TEXT', '8', '0', '10', x, '20', y, '40', 3, '1', s]);
+  const frame = rect(210, 297) + Array.from({ length: 12 }, (_, i) => T(120, 10 + i * 4, `Ш${i}`)).join('');
+  const plate = (dx: number) =>
+    L(dx, 0, dx + 400, 0) + L(dx + 400, 0, dx + 400, 150) + L(dx + 400, 150, dx, 150) + L(dx, 150, dx, 0) + C(dx + 200, 75, 10);
+  const views = run(frame + plate(300));
+  assert.deepEqual(codes(views.c), ['sheet']);
+  const label = L(-100, 0, -40, 0) + L(-40, 0, -40, 20) + L(-40, 20, -100, 20) + L(-100, 20, -100, 0) + T(-90, 8, 'ПОЗ. 1') + T(-70, 8, '5 шт');
+  const ok = run(label + plate(0));
+  assert.ok(!codes(ok.c).includes('sheet'), ok.c.issues.map((i) => i.text).join('; '));
+  assert.equal(ok.an.parts.length, 1);
+});
+
 await test('деталь размером ровно с лист А4 — не чертёж: без штампа и с парой надписей считается как обычно', () => {
   const T = (x: number, y: number, s: string) => g(['0', 'TEXT', '8', '0', '10', x, '20', y, '40', 5, '1', s]);
   const plate = run(rect(210, 297) + C(105, 148, 20) + T(30, 30, 'A-01') + T(30, 60, 'ГРАВ'));

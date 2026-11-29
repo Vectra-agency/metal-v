@@ -167,12 +167,17 @@ function formatName(b: Box): string {
   return `${name ? `${name} ` : ''}(${Math.round(s)}×${Math.round(l)} мм)`;
 }
 
-/** Деталь, которая на деле — рамка листа чертежа: габарит формата (А4, А3…), внутри штамп или много надписей.
- *  Тогда «деталью» стала рамка, сама деталь — её «отверстиями», линии штампа — «гибами» (задача #2). */
-export function sheetFrame(dwg: DxfDrawing, an: Analysis): Box | null {
+/** Чертёж листа вместо развёртки: в файле рамка формата (А4, А3…), внутри штамп или много надписей (задача #2).
+ *  asPart — рамка стала «деталью»: сама деталь — её «отверстия», линии штампа — «гибы»; иначе рамка лежит отдельно,
+ *  а рядом — виды детали с чертежа (КОМПАС выводит виды в натуральную величину вне рамки). */
+export function sheetFrame(dwg: DxfDrawing, an: Analysis): { box: Box; asPart: boolean } | null {
+  const texts = (pts: Vec[]) => dwg.texts.filter((t) => inside(t, pts)).length;
   for (const pg of an.parts) {
     if (!looksLikeSheetFrame(pg.outer.bbox)) continue;
-    if (pg.holes.some((h) => isStamp(h.bbox)) || dwg.texts.filter((t) => inside(t, pg.outer.pts)).length >= 10) return pg.outer.bbox;
+    if (pg.holes.some((h) => isStamp(h.bbox)) || texts(pg.outer.pts) >= 10) return { box: pg.outer.bbox, asPart: true };
+  }
+  for (const l of an.annotations) {
+    if (looksLikeSheetFrame(l.bbox) && texts(l.pts) >= 10) return { box: l.bbox, asPart: false };
   }
   return null;
 }
@@ -192,7 +197,11 @@ export function checkDxf(dwg: DxfDrawing, an: Analysis): DxfCheck {
     add(
       'sheet',
       'error',
-      `В DXF чертёж на листе ${formatName(sheet)} с рамкой и штампом, а не развёртка — нужен DXF развёртки детали 1:1 без рамки. По чертежу деталью стала бы рамка листа, а гибами — линии штампа`,
+      `В DXF чертёж на листе ${formatName(sheet.box)} с рамкой и штампом, а не развёртка — нужен DXF развёртки детали 1:1 без рамки. ${
+        sheet.asPart
+          ? 'По чертежу деталью стала бы рамка листа, а гибами — линии штампа'
+          : 'Контуры рядом с рамкой — виды детали с чертежа: какой из них развёртка и в каком масштабе, по файлу не понять'
+      }`,
     );
     return { issues };
   }
